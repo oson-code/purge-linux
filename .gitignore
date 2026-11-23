@@ -1,0 +1,4 @@
+/target
+*.deb
+/build-dir
+/.flatpak-builder

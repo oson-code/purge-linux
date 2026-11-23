@@ -1,0 +1,2509 @@
+# Chinese translations for purge package.
+# Copyright (C) 2026 THE purge'S COPYRIGHT HOLDER
+# This file is distributed under the same license as the purge package.
+# Automatically generated, 2026.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: purge\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-11-24 02:04+0500\n"
+"PO-Revision-Date: 2026-11-24 02:04+0500\n"
+"Last-Translator: Automatically generated\n"
+"Language-Team: none\n"
+"Language: zh_CN\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+#: crates/purge-cli/src/main.rs:66
+msgid "Safe to Clean:"
+msgstr ""
+
+#: crates/purge-cli/src/main.rs:75
+msgid "Total:"
+msgstr ""
+
+#: crates/purge-cli/src/main.rs:79
+msgid "Move these items to the Trash?"
+msgstr ""
+
+#: crates/purge-cli/src/main.rs:84 crates/purge-cli/src/main.rs:112
+msgid "Freed:"
+msgstr ""
+
+#: crates/purge-cli/src/main.rs:98
+msgid "No installed app by that name."
+msgstr ""
+
+#: crates/purge-cli/src/main.rs:103
+msgid "Uninstall it and move these leftovers to the Trash?"
+msgstr ""
+
+#: crates/purge-cli/src/main.rs:107
+msgid "The app didn't quit, so it was left installed."
+msgstr ""
+
+#: crates/purge-cli/src/main.rs:124
+msgid "A clean is due"
+msgstr ""
+
+#: crates/purge-cli/src/main.rs:124
+msgid "Open Purge and it will move the safe items to the Trash."
+msgstr ""
+
+#: crates/purge-core/src/delete.rs:47
+msgid "The Purge admin helper is not installed."
+msgstr ""
+
+#: crates/purge-core/src/delete.rs:51
+msgid "Authentication was cancelled."
+msgstr ""
+
+#: crates/purge-core/src/delete.rs:52
+msgid "The admin helper refused."
+msgstr ""
+
+#: crates/purge-core/src/delete.rs:79
+msgid "Kept, because the app stayed installed."
+msgstr ""
+
+#: crates/purge-core/src/delete.rs:94
+msgid "It can't be removed right now."
+msgstr ""
+
+#: crates/purge-core/src/delete.rs:98
+msgid "Only Safe to Clean items are cleaned automatically."
+msgstr ""
+
+#: crates/purge-core/src/delete.rs:157
+msgid "Nothing could be moved."
+msgstr ""
+
+#: crates/purge-core/src/fsutil.rs:180
+msgid "Just now"
+msgstr ""
+
+#: crates/purge-core/src/fsutil.rs:182
+msgid "{n} hour ago"
+msgid_plural "{n} hours ago"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/purge-core/src/fsutil.rs:184
+msgid "{n} day ago"
+msgid_plural "{n} days ago"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/purge-core/src/fsutil.rs:186
+msgid "{n} month ago"
+msgid_plural "{n} months ago"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/purge-core/src/fsutil.rs:188
+msgid "{n} year ago"
+msgid_plural "{n} years ago"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/purge-core/src/integration.rs:175
+msgid "Deleted-app watcher"
+msgstr "已删除应用监视器"
+
+#: crates/purge-core/src/integration.rs:176
+#: crates/purge-core/src/integration.rs:288
+msgid "Admin helper rule"
+msgstr ""
+
+#: crates/purge-core/src/integration.rs:177
+msgid "File manager right-click item"
+msgstr ""
+
+#: crates/purge-core/src/integration.rs:178
+msgid "Cleaning reminder"
+msgstr ""
+
+#: crates/purge-core/src/integration.rs:179
+msgid "Launch at login"
+msgstr "登录时启动"
+
+#: crates/purge-core/src/integration.rs:269
+msgid "Purge can't tell how it was installed, so it left itself in place."
+msgstr ""
+
+#: crates/purge-core/src/model.rs:20 crates/purge-core/src/scan/caches.rs:19
+#: crates/purge-core/src/scan/caches.rs:112
+#: crates/purge-core/src/scan/caches.rs:141
+#: crates/purge-core/src/scan/caches.rs:180
+#: crates/purge-core/src/scan/caches.rs:272
+#: crates/purge-gtk/src/views/scanlist.rs:49
+msgid "App Caches"
+msgstr "应用缓存"
+
+#: crates/purge-core/src/model.rs:21
+msgid "Dev Tools"
+msgstr "开发工具"
+
+#: crates/purge-core/src/model.rs:22
+msgid "Large Files"
+msgstr "大文件"
+
+#: crates/purge-core/src/model.rs:23
+#: crates/purge-gtk/src/views/uninstaller.rs:96
+msgid "Installed Apps"
+msgstr "已安装应用"
+
+#: crates/purge-core/src/model.rs:24
+#: crates/purge-gtk/src/views/uninstaller.rs:99
+msgid "Leftovers"
+msgstr "残留文件"
+
+#: crates/purge-core/src/model.rs:25
+#: crates/purge-gtk/src/views/uninstaller.rs:101
+msgid "Command-Line Tools"
+msgstr "命令行工具"
+
+#: crates/purge-core/src/model.rs:26 crates/purge-gtk/src/views/overview.rs:98
+msgid "Hidden in System"
+msgstr ""
+
+#: crates/purge-core/src/model.rs:132
+msgid "Videos"
+msgstr "视频"
+
+#: crates/purge-core/src/model.rs:133
+msgid "Audio"
+msgstr "音频"
+
+#: crates/purge-core/src/model.rs:134
+msgid "Images"
+msgstr "图片"
+
+#: crates/purge-core/src/model.rs:135
+msgid "PDFs"
+msgstr "PDF 文件"
+
+#: crates/purge-core/src/model.rs:136
+msgid "Archives"
+msgstr "压缩文件"
+
+#: crates/purge-core/src/model.rs:137
+msgid "Documents"
+msgstr "文稿"
+
+#: crates/purge-core/src/model.rs:138 crates/purge-core/src/scan/ai.rs:74
+#: crates/purge-gtk/src/views/scanlist.rs:57
+msgid "AI Models"
+msgstr "AI 模型"
+
+#: crates/purge-core/src/model.rs:139
+#: crates/purge-core/src/scan/everything.rs:124
+msgid "Virtual Machines"
+msgstr "虚拟机"
+
+#: crates/purge-core/src/model.rs:140
+msgid "Disk Images"
+msgstr ""
+
+#: crates/purge-core/src/model.rs:141
+#: crates/purge-core/src/scan/everything.rs:72
+msgid "Other"
+msgstr "其他"
+
+#: crates/purge-core/src/safety.rs:27
+#: crates/purge-gtk/src/views/scanlist.rs:117
+msgid "Safe to Clean"
+msgstr "可安全清理"
+
+#: crates/purge-core/src/safety.rs:28
+#: crates/purge-gtk/src/views/scanlist.rs:117
+msgid "Check First"
+msgstr "先检查"
+
+#: crates/purge-core/src/safety.rs:29
+msgid "Not Sure"
+msgstr "无法确定"
+
+#: crates/purge-core/src/safety.rs:76
+msgid "It is already gone."
+msgstr ""
+
+#: crates/purge-core/src/safety.rs:77
+msgid "Purge never removes this folder."
+msgstr ""
+
+#: crates/purge-core/src/safety.rs:78
+msgid "It is in a folder you excluded from scans."
+msgstr ""
+
+#: crates/purge-core/src/safety.rs:79
+msgid "Skipped for safety: {path} is a link to another folder."
+msgstr ""
+
+#: crates/purge-core/src/safety.rs:80
+msgid "Skipped for safety: it no longer matches what Purge recognises."
+msgstr ""
+
+#: crates/purge-core/src/safety.rs:81
+msgid "Skipped: an app is using it right now."
+msgstr ""
+
+#: crates/purge-core/src/safety.rs:82
+msgid "Skipped: {app} is running."
+msgstr ""
+
+#: crates/purge-core/src/safety.rs:83
+msgid "Skipped: it changed since the scan."
+msgstr ""
+
+#: crates/purge-core/src/safety.rs:84
+msgid "Skipped: it is not on a disk attached to this computer."
+msgstr ""
+
+#: crates/purge-core/src/scan/ai.rs:84
+msgid "The app may still list this model as installed."
+msgstr ""
+
+#: crates/purge-core/src/scan/ai.rs:192
+msgid "dataset"
+msgstr ""
+
+#: crates/purge-core/src/scan/apps.rs:74
+msgid "APT package"
+msgstr ""
+
+#: crates/purge-core/src/scan/apps.rs:78
+msgid "Installed in your folders"
+msgstr ""
+
+#: crates/purge-core/src/scan/apps.rs:602
+msgid "Running. Purge will ask it to quit first."
+msgstr ""
+
+#: crates/purge-core/src/scan/apps.rs:620
+msgid "Kept, still used by {app}"
+msgstr "已保留，仍被 {app} 使用"
+
+#: crates/purge-core/src/scan/apps.rs:623
+msgid "A hidden folder in your home folder that may hold the app's settings."
+msgstr ""
+
+#: crates/purge-core/src/scan/caches.rs:17
+#: crates/purge-core/src/scan/caches.rs:301
+#: crates/purge-core/src/scan/caches.rs:327
+#: crates/purge-core/src/scan/system.rs:18
+#: crates/purge-core/src/scan/system.rs:123
+#: crates/purge-gtk/src/views/scanlist.rs:50
+msgid "System Junk"
+msgstr ""
+
+#: crates/purge-core/src/scan/caches.rs:18 crates/purge-core/src/scan/dev.rs:98
+#: crates/purge-core/src/scan/dev.rs:144
+#: crates/purge-gtk/src/views/scanlist.rs:51
+msgid "Global Caches"
+msgstr ""
+
+#: crates/purge-core/src/scan/caches.rs:299
+msgid "Unfinished Downloads"
+msgstr "未完成的下载"
+
+#: crates/purge-core/src/scan/caches.rs:325
+msgid "Crash Reports"
+msgstr "崩溃报告"
+
+#: crates/purge-core/src/scan/clitools.rs:177
+msgid "Installed by a script"
+msgstr "由安装脚本安装"
+
+#: crates/purge-core/src/scan/clitools.rs:184
+msgid "Settings that stay:"
+msgstr ""
+
+#: crates/purge-core/src/scan/dev.rs:96
+msgid "Go Module Cache"
+msgstr "Go 模块缓存"
+
+#: crates/purge-core/src/scan/dev.rs:142
+msgid "Docker Build Cache"
+msgstr ""
+
+#: crates/purge-core/src/scan/dev.rs:233
+#: crates/purge-gtk/src/views/scanlist.rs:53
+msgid "Android Emulators"
+msgstr ""
+
+#: crates/purge-core/src/scan/dev.rs:240
+msgid "Running"
+msgstr ""
+
+#: crates/purge-core/src/scan/dev.rs:288
+#: crates/purge-gtk/src/views/scanlist.rs:54
+msgid "Android SDK"
+msgstr ""
+
+#: crates/purge-core/src/scan/dev.rs:349
+msgid "{name} plugins and data"
+msgstr ""
+
+#: crates/purge-core/src/scan/dev.rs:351 crates/purge-core/src/scan/dev.rs:469
+#: crates/purge-gtk/src/views/scanlist.rs:52
+msgid "Older Versions"
+msgstr ""
+
+#: crates/purge-core/src/scan/everything.rs:26
+msgid "Freed in another app"
+msgstr ""
+
+#: crates/purge-core/src/scan/everything.rs:27
+msgid "Your files"
+msgstr "你的文件"
+
+#: crates/purge-core/src/scan/everything.rs:28
+msgid "Left alone"
+msgstr ""
+
+#: crates/purge-core/src/scan/everything.rs:29
+msgid "Managed by the system"
+msgstr ""
+
+#: crates/purge-core/src/scan/everything.rs:100
+msgid "Trash"
+msgstr "废纸篓"
+
+#: crates/purge-core/src/scan/everything.rs:100
+msgid "Files you deleted. Empty the Trash in Files to free the space."
+msgstr ""
+
+#: crates/purge-core/src/scan/everything.rs:100
+msgid "Open Trash"
+msgstr "打开废纸篓"
+
+#: crates/purge-core/src/scan/everything.rs:105
+msgid ""
+"Games Steam installed. Uninstall them in Steam, under Settings → Storage."
+msgstr ""
+
+#: crates/purge-core/src/scan/everything.rs:106
+msgid "Open Steam"
+msgstr "打开 Steam"
+
+#: crates/purge-core/src/scan/everything.rs:112
+msgid ""
+"Flatpak apps and the runtimes they share. Remove apps in Software or the App "
+"Uninstaller."
+msgstr ""
+
+#: crates/purge-core/src/scan/everything.rs:114
+msgid "Snap packages, including older revisions kept for roll back."
+msgstr ""
+
+#: crates/purge-core/src/scan/everything.rs:116
+msgid "Containers"
+msgstr "容器"
+
+#: crates/purge-core/src/scan/everything.rs:116
+msgid ""
+"Container images and volumes. Free them with podman or docker system prune."
+msgstr ""
+
+#: crates/purge-core/src/scan/everything.rs:118
+msgid "Mail"
+msgstr ""
+
+#: crates/purge-core/src/scan/everything.rs:121
+msgid "Your mail stores. Delete old messages or attachments in your mail app."
+msgstr ""
+
+#: crates/purge-core/src/scan/everything.rs:124
+msgid "Virtual machines. Remove them in Boxes, virt-manager or VirtualBox."
+msgstr ""
+
+#: crates/purge-core/src/scan/everything.rs:135
+msgid "Your folders"
+msgstr ""
+
+#: crates/purge-core/src/scan/everything.rs:135
+msgid "Documents, projects and everything else you keep in your home folder."
+msgstr ""
+
+#: crates/purge-core/src/scan/everything.rs:139
+msgid "App settings and data"
+msgstr ""
+
+#: crates/purge-core/src/scan/everything.rs:139
+msgid ""
+"Settings and data apps keep in ~/.config. Purge removes these only with the "
+"app."
+msgstr ""
+
+#: crates/purge-core/src/scan/everything.rs:140
+msgid "App data"
+msgstr "应用数据"
+
+#: crates/purge-core/src/scan/everything.rs:140
+msgid ""
+"Data apps keep in ~/.local/share, such as databases, libraries and offline "
+"content."
+msgstr ""
+
+#: crates/purge-core/src/scan/everything.rs:145
+msgid "Hidden folders"
+msgstr ""
+
+#: crates/purge-core/src/scan/everything.rs:145
+msgid "Hidden folders in your home folder: tools' settings, keys and data."
+msgstr ""
+
+#: crates/purge-core/src/scan/everything.rs:146
+#: crates/purge-core/src/scan/leftovers.rs:123
+msgid "Flatpak app data"
+msgstr ""
+
+#: crates/purge-core/src/scan/everything.rs:146
+msgid "Each Flatpak app's own settings and data."
+msgstr ""
+
+#: crates/purge-core/src/scan/everything.rs:150
+msgid "System"
+msgstr "跟随系统"
+
+#: crates/purge-core/src/scan/everything.rs:150
+msgid ""
+"The operating system, installed packages, logs and swap. Managed by the "
+"system and your package manager."
+msgstr ""
+
+#: crates/purge-core/src/scan/large.rs:113
+msgid "Virtual machine"
+msgstr ""
+
+#: crates/purge-core/src/scan/large.rs:114
+msgid "Installer image"
+msgstr ""
+
+#: crates/purge-core/src/scan/large.rs:115
+msgid "Disk image"
+msgstr ""
+
+#: crates/purge-core/src/scan/large.rs:119
+msgid "Unfinished download"
+msgstr "未完成的下载"
+
+#: crates/purge-core/src/scan/leftovers.rs:124
+msgid "Snap app data"
+msgstr ""
+
+#: crates/purge-core/src/scan/leftovers.rs:125
+msgid "Known apps"
+msgstr ""
+
+#: crates/purge-core/src/scan/leftovers.rs:126
+msgid "Matched by app id"
+msgstr ""
+
+#: crates/purge-core/src/scan/projects.rs:192
+#: crates/purge-gtk/src/views/scanlist.rs:55
+msgid "Developer Projects"
+msgstr "开发项目"
+
+#: crates/purge-core/src/scan/projects.rs:198
+msgid "Outside your home folder, so it is always Check First."
+msgstr ""
+
+#: crates/purge-core/src/scan/projects.rs:210
+#: crates/purge-gtk/src/views/scanlist.rs:56
+msgid "Orphaned Git Worktrees"
+msgstr "孤立 Git 工作树"
+
+#: crates/purge-core/src/scan/system.rs:87
+msgid "Downloaded Package Files"
+msgstr ""
+
+#: crates/purge-core/src/scan/system.rs:92
+msgid "System Journal"
+msgstr ""
+
+#: crates/purge-core/src/scan/system.rs:92
+msgid "Entries older than two weeks"
+msgstr ""
+
+#: crates/purge-core/src/scan/system.rs:106
+msgid "{name} (revision {rev})"
+msgstr ""
+
+#: crates/purge-core/src/scan/system.rs:110
+msgid "Old Snap revision"
+msgstr ""
+
+#: crates/purge-core/src/scan/system.rs:121
+msgid "Unused Flatpak Runtimes"
+msgstr ""
+
+#: crates/purge-core/src/scan/system.rs:136
+msgid "Core Dumps"
+msgstr ""
+
+#: crates/purge-core/src/scan/system.rs:191
+msgid "Kept: the newest snapshot is never removed."
+msgstr ""
+
+#: crates/purge-core/src/scan/system.rs:216
+msgid "Timeshift snapshots"
+msgstr ""
+
+#: crates/purge-core/src/scan/system.rs:217
+msgid "Snapper snapshots"
+msgstr ""
+
+#: crates/purge-core/src/scan/system.rs:219
+msgid "Snapshots"
+msgstr ""
+
+#: crates/purge-core/src/scan/system.rs:221
+msgid "Listing them needs an administrator."
+msgstr ""
+
+#: crates/purge-core/src/store.rs:156
+msgid "Clean Selected"
+msgstr "清理所选项目"
+
+#: crates/purge-core/src/store.rs:157 crates/purge-gtk/src/views/overview.rs:71
+#: crates/purge-gtk/src/views/overview.rs:263
+msgid "Clean Safe Items"
+msgstr "清理安全项目"
+
+#: crates/purge-core/src/store.rs:158
+msgid "Scheduled clean"
+msgstr "定时清理"
+
+#: crates/purge-core/src/store.rs:159
+#: crates/purge-gtk/src/views/settings.rs:298
+#: crates/purge-gtk/src/views/settings.rs:481
+#: crates/purge-gtk/src/views/uninstaller.rs:323
+msgid "Uninstall"
+msgstr "卸载"
+
+#: crates/purge-core/src/store.rs:160
+msgid "First clean"
+msgstr ""
+
+#: crates/purge-gtk/src/main.rs:158
+msgid "Scheduled clean: {size} moved to the Trash."
+msgstr ""
+
+#: crates/purge-gtk/src/search.rs:30
+msgid "uninstall"
+msgstr "卸载"
+
+#: crates/purge-gtk/src/search.rs:44
+msgid "Scan for Junk"
+msgstr "扫描垃圾文件"
+
+#: crates/purge-gtk/src/search.rs:44
+msgid "Purge looks through caches, developer tools and large files"
+msgstr ""
+
+#: crates/purge-gtk/src/search.rs:46
+msgid "Clean Safe Junk"
+msgstr "清理安全垃圾文件"
+
+#: crates/purge-gtk/src/search.rs:46
+msgid "Move every Safe to Clean item to the Trash"
+msgstr ""
+
+#: crates/purge-gtk/src/search.rs:50
+msgid "Uninstall {app}"
+msgstr ""
+
+#: crates/purge-gtk/src/search.rs:50
+msgid "Remove the app and its leftovers with Purge"
+msgstr ""
+
+#: crates/purge-gtk/src/tray.rs:37 crates/purge-gtk/src/views/scanlist.rs:441
+msgid "{size} safe to clean"
+msgstr "{size} 可安全清理"
+
+#: crates/purge-gtk/src/tray.rs:46
+msgid "Recoverable: {size}"
+msgstr ""
+
+#: crates/purge-gtk/src/tray.rs:48 crates/purge-gtk/src/views/onboarding.rs:89
+msgid "Open Purge"
+msgstr "打开 Purge"
+
+#: crates/purge-gtk/src/tray.rs:49 crates/purge-gtk/src/views/overview.rs:207
+#: crates/purge-gtk/src/views/overview.rs:266
+#: crates/purge-gtk/src/views/scanlist.rs:449
+#: crates/purge-gtk/src/views/scanlist.rs:453
+#: crates/purge-gtk/src/views/uninstaller.rs:175
+msgid "Scanning…"
+msgstr "正在扫描…"
+
+#: crates/purge-gtk/src/tray.rs:49 crates/purge-gtk/src/views/overview.rs:68
+#: crates/purge-gtk/src/views/overview.rs:266
+msgid "Scan Everything"
+msgstr "扫描全部"
+
+#: crates/purge-gtk/src/tray.rs:50
+msgid "Clean Safe Files"
+msgstr "清理安全文件"
+
+#: crates/purge-gtk/src/tray.rs:52
+msgid "Quit Purge"
+msgstr "退出 Purge"
+
+#: crates/purge-gtk/src/ui.rs:164
+msgid "What is this?"
+msgstr ""
+
+#: crates/purge-gtk/src/ui.rs:176 crates/purge-gtk/src/ui.rs:305
+#: crates/purge-gtk/src/views/settings.rs:425
+msgid "Removed for good"
+msgstr ""
+
+#: crates/purge-gtk/src/ui.rs:179
+msgid "Purge recognises this item by where it is and what it holds."
+msgstr ""
+
+#: crates/purge-gtk/src/ui.rs:193
+msgid "To get it back: {how}"
+msgstr ""
+
+#: crates/purge-gtk/src/ui.rs:226 crates/purge-gtk/src/views/everything.rs:240
+msgid "Show in Files"
+msgstr ""
+
+#: crates/purge-gtk/src/ui.rs:229
+msgid "Open"
+msgstr "打开"
+
+#: crates/purge-gtk/src/ui.rs:233
+msgid "Copy Path"
+msgstr "复制路径"
+
+#: crates/purge-gtk/src/ui.rs:244
+msgid "Exclude from Scans"
+msgstr ""
+
+#: crates/purge-gtk/src/ui.rs:255
+msgid "Excluded. Purge will leave it alone."
+msgstr ""
+
+#: crates/purge-gtk/src/ui.rs:277
+msgid "Changed {when}"
+msgstr ""
+
+#: crates/purge-gtk/src/ui.rs:297
+msgid "Keep"
+msgstr "保留"
+
+#: crates/purge-gtk/src/ui.rs:297
+msgid "Duplicate"
+msgstr ""
+
+#: crates/purge-gtk/src/ui.rs:343
+msgid ""
+"Items marked \"Removed for good\" don't go to the Trash: their own tool "
+"removes them permanently."
+msgstr ""
+
+#: crates/purge-gtk/src/ui.rs:355 crates/purge-gtk/src/views/onboarding.rs:173
+#: crates/purge-gtk/src/views/overview.rs:212
+#: crates/purge-gtk/src/views/overview.rs:329
+#: crates/purge-gtk/src/views/scanlist.rs:439
+#: crates/purge-gtk/src/views/settings.rs:396
+msgid "{n} item"
+msgid_plural "{n} items"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/purge-gtk/src/ui.rs:405 crates/purge-gtk/src/ui.rs:564
+msgid "Cancel"
+msgstr "取消"
+
+#: crates/purge-gtk/src/ui.rs:457
+msgid "Cleaning…"
+msgstr "正在清理…"
+
+#: crates/purge-gtk/src/ui.rs:498
+msgid "freed"
+msgstr ""
+
+#: crates/purge-gtk/src/ui.rs:502
+msgid "{n} item moved to the Trash. You can put it back from there."
+msgid_plural "{n} items moved to the Trash. You can put them back from there."
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/purge-gtk/src/ui.rs:507
+msgid "{n} item removed for good."
+msgid_plural "{n} items removed for good."
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/purge-gtk/src/ui.rs:510
+msgid "{n} item skipped"
+msgid_plural "{n} items skipped"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/purge-gtk/src/ui.rs:529
+msgid "Done"
+msgstr "完成"
+
+#: crates/purge-gtk/src/ui.rs:550
+msgid "Purge is free and open source. If it helped, star it or tell a friend."
+msgstr ""
+
+#: crates/purge-gtk/src/ui.rs:556
+msgid "OK"
+msgstr "好"
+
+#: crates/purge-gtk/src/views/about.rs:43
+#: crates/purge-gtk/src/views/onboarding.rs:53
+msgid "Free up your computer. Safely."
+msgstr ""
+
+#: crates/purge-gtk/src/views/about.rs:46
+msgid "Version {v}"
+msgstr "版本 {v}"
+
+#: crates/purge-gtk/src/views/about.rs:57
+msgid "Check for Updates"
+msgstr ""
+
+#: crates/purge-gtk/src/views/about.rs:60
+msgid "Restart to Update"
+msgstr ""
+
+#: crates/purge-gtk/src/views/about.rs:66
+msgid "Based on Purge for Mac"
+msgstr ""
+
+#: crates/purge-gtk/src/views/about.rs:69
+msgid "Report a problem"
+msgstr ""
+
+#: crates/purge-gtk/src/views/about.rs:72
+msgid ""
+"Free and open source under the MIT License. Brand icons from Simple Icons "
+"(CC0). Onest font under the SIL Open Font License."
+msgstr ""
+
+#: crates/purge-gtk/src/views/about.rs:94
+msgid "Purge has freed {size} on this computer"
+msgstr ""
+
+#: crates/purge-gtk/src/views/about.rs:96
+msgid ""
+"Update checks are off in this build. Update Purge the way you installed it."
+msgstr ""
+
+#: crates/purge-gtk/src/views/about.rs:106
+msgid "Checking…"
+msgstr ""
+
+#: crates/purge-gtk/src/views/about.rs:112
+msgid "Purge is up to date."
+msgstr ""
+
+#: crates/purge-gtk/src/views/about.rs:114
+msgid "Purge {v} is available."
+msgstr ""
+
+#: crates/purge-gtk/src/views/about.rs:135
+msgid ""
+"The update is ready. It installs when Purge quits, or now with Restart to "
+"Update."
+msgstr ""
+
+#: crates/purge-gtk/src/views/about.rs:147
+msgid "Purge {v} is available"
+msgstr ""
+
+#: crates/purge-gtk/src/views/about.rs:148
+msgid "Later"
+msgstr ""
+
+#: crates/purge-gtk/src/views/about.rs:149
+msgid "Install Update"
+msgstr ""
+
+#: crates/purge-gtk/src/views/about.rs:172
+msgid "The update couldn't be installed"
+msgstr ""
+
+#: crates/purge-gtk/src/views/everything.rs:44
+#: crates/purge-gtk/src/views/overview.rs:63 crates/purge-gtk/src/window.rs:127
+msgid "Overview"
+msgstr "概览"
+
+#: crates/purge-gtk/src/views/everything.rs:49
+#: crates/purge-gtk/src/views/overview.rs:190
+#: crates/purge-gtk/src/views/overview.rs:240
+msgid "Everything else"
+msgstr "其他内容"
+
+#: crates/purge-gtk/src/views/everything.rs:50
+#: crates/purge-gtk/src/views/everything.rs:187
+msgid "Read only. Nothing on this page moves a file."
+msgstr ""
+
+#: crates/purge-gtk/src/views/everything.rs:54
+msgid "Measure Again"
+msgstr ""
+
+#: crates/purge-gtk/src/views/everything.rs:180
+msgid "Measuring… this can take a minute."
+msgstr ""
+
+#: crates/purge-gtk/src/views/onboarding.rs:49
+msgid "Get Started"
+msgstr ""
+
+#: crates/purge-gtk/src/views/onboarding.rs:54
+msgid ""
+"Purge clears the cache and junk your computer piles up on its own. Files go "
+"to the Trash, so you can put them back."
+msgstr ""
+
+#: crates/purge-gtk/src/views/onboarding.rs:64
+msgid "Looking through caches and developer tools…"
+msgstr ""
+
+#: crates/purge-gtk/src/views/onboarding.rs:65
+msgid "This takes a moment. Nothing is removed without your say."
+msgstr ""
+
+#: crates/purge-gtk/src/views/onboarding.rs:72
+msgid "Move Safe Items to Trash"
+msgstr ""
+
+#: crates/purge-gtk/src/views/onboarding.rs:74
+msgid "Not Now"
+msgstr ""
+
+#: crates/purge-gtk/src/views/onboarding.rs:81
+msgid "Continue"
+msgstr "继续"
+
+#: crates/purge-gtk/src/views/onboarding.rs:83
+msgid "freed, and all of it is in the Trash if you change your mind."
+msgstr ""
+
+#: crates/purge-gtk/src/views/onboarding.rs:87
+msgid "Set Up the Admin Helper"
+msgstr ""
+
+#: crates/purge-gtk/src/views/onboarding.rs:92
+msgid "Look deeper"
+msgstr "深入扫描"
+
+#: crates/purge-gtk/src/views/onboarding.rs:93
+msgid ""
+"Purge works in your home folder without asking. To remove system apps, old "
+"package downloads and the system journal, it uses a small admin helper that "
+"asks for your password. If you are an administrator, you can let it skip the "
+"password in Settings."
+msgstr ""
+
+#: crates/purge-gtk/src/views/onboarding.rs:149
+msgid "Admin helper not installed"
+msgstr ""
+
+#: crates/purge-gtk/src/views/onboarding.rs:149
+msgid "Install Purge from its package to use the admin helper."
+msgstr ""
+
+#: crates/purge-gtk/src/views/onboarding.rs:151
+msgid ""
+"Turn on \"Remove system apps without a password\" in Settings → Uninstalling."
+msgstr ""
+
+#: crates/purge-gtk/src/views/onboarding.rs:171
+msgid "Nothing is safe to clean right now. Your computer is tidy."
+msgstr ""
+
+#: crates/purge-gtk/src/views/onboarding.rs:173
+msgid ""
+"{items} are safe to clean: caches and build files that apps make again by "
+"themselves."
+msgstr ""
+
+#: crates/purge-gtk/src/views/overview.rs:99
+msgid ""
+"Space the system keeps for itself. Removing these needs an administrator, "
+"and they are removed for good."
+msgstr ""
+
+#: crates/purge-gtk/src/views/overview.rs:178
+msgid "{used} used of {total} · {free} free"
+msgstr ""
+
+#: crates/purge-gtk/src/views/overview.rs:209
+msgid "Waiting to scan"
+msgstr ""
+
+#: crates/purge-gtk/src/views/overview.rs:212
+#: crates/purge-gtk/src/views/scanlist.rs:444
+msgid "scanned {when}"
+msgstr ""
+
+#: crates/purge-gtk/src/views/overview.rs:214
+#: crates/purge-gtk/src/views/scanlist.rs:437
+msgid "Not scanned yet"
+msgstr "尚未扫描"
+
+#: crates/purge-gtk/src/views/overview.rs:241
+msgid "What the rest holds, and what you can do about it"
+msgstr ""
+
+#: crates/purge-gtk/src/views/overview.rs:253
+msgid "Free"
+msgstr "可用空间"
+
+#: crates/purge-gtk/src/views/overview.rs:263
+msgid "Clean Safe Items · {size}"
+msgstr ""
+
+#: crates/purge-gtk/src/views/overview.rs:267
+msgid "Scanning one category at a time so your computer stays responsive."
+msgstr ""
+
+#: crates/purge-gtk/src/views/overview.rs:267
+msgid "{size} safe to clean right now"
+msgstr ""
+
+#: crates/purge-gtk/src/views/overview.rs:286
+#: crates/purge-gtk/src/views/scanlist.rs:196
+msgid "Remove…"
+msgstr ""
+
+#: crates/purge-gtk/src/views/overview.rs:292
+#: crates/purge-gtk/src/views/scanlist.rs:587
+msgid "Review"
+msgstr "检查"
+
+#: crates/purge-gtk/src/views/overview.rs:292
+msgid ""
+"This is removed for good by its own tool, after you sign in as an "
+"administrator."
+msgstr ""
+
+#: crates/purge-gtk/src/views/overview.rs:292
+#: crates/purge-gtk/src/views/overview.rs:378
+#: crates/purge-gtk/src/views/scanlist.rs:583
+msgid "Remove"
+msgstr "移除"
+
+#: crates/purge-gtk/src/views/overview.rs:304
+msgid "Purge keeps the newest snapshot. Listing them needs an administrator."
+msgstr ""
+
+#: crates/purge-gtk/src/views/overview.rs:306
+msgid "Review…"
+msgstr ""
+
+#: crates/purge-gtk/src/views/overview.rs:314
+msgid "Nothing here needs attention."
+msgstr ""
+
+#: crates/purge-gtk/src/views/overview.rs:314
+msgid "Scan to see what the system keeps."
+msgstr ""
+
+#: crates/purge-gtk/src/views/overview.rs:323
+msgid "Last cleanup"
+msgstr ""
+
+#: crates/purge-gtk/src/views/overview.rs:328
+#: crates/purge-gtk/src/views/settings.rs:420
+msgid "{size} freed"
+msgstr ""
+
+#: crates/purge-gtk/src/views/overview.rs:354
+msgid "Clean Safe Items?"
+msgstr ""
+
+#: crates/purge-gtk/src/views/overview.rs:355
+msgid ""
+"{n} items, {size}, move to the Trash. They are caches and build files apps "
+"make again by themselves."
+msgstr ""
+
+#: crates/purge-gtk/src/views/overview.rs:356
+#: crates/purge-gtk/src/views/scanlist.rs:583
+#: crates/purge-gtk/src/views/scanlist.rs:617
+#: crates/purge-gtk/src/views/uninstaller.rs:376
+msgid "Move to Trash"
+msgstr "移到废纸篓"
+
+#: crates/purge-gtk/src/views/overview.rs:370
+msgid "No snapshots"
+msgstr ""
+
+#: crates/purge-gtk/src/views/overview.rs:370
+msgid "Timeshift and Snapper have no snapshots Purge can remove."
+msgstr ""
+
+#: crates/purge-gtk/src/views/overview.rs:376
+msgid "System Snapshots"
+msgstr ""
+
+#: crates/purge-gtk/src/views/overview.rs:377
+msgid ""
+"Snapshots are removed for good by Timeshift or Snapper. Purge never removes "
+"the newest one. Nothing is ticked for you."
+msgstr ""
+
+#: crates/purge-gtk/src/views/overview.rs:385
+msgid "Couldn't list snapshots"
+msgstr ""
+
+#: crates/purge-gtk/src/views/scanlist.rs:40
+msgid "No app caches found. Your computer is tidy."
+msgstr ""
+
+#: crates/purge-gtk/src/views/scanlist.rs:41
+msgid "No developer caches or stale projects found."
+msgstr ""
+
+#: crates/purge-gtk/src/views/scanlist.rs:42
+msgid "No files over 5 MB in your folders."
+msgstr ""
+
+#: crates/purge-gtk/src/views/scanlist.rs:43
+msgid "No leftovers from removed apps."
+msgstr ""
+
+#: crates/purge-gtk/src/views/scanlist.rs:44
+msgid "No command-line tools Purge can remove."
+msgstr ""
+
+#: crates/purge-gtk/src/views/scanlist.rs:109
+#: crates/purge-gtk/src/views/scanlist.rs:453
+#: crates/purge-gtk/src/views/uninstaller.rs:66
+msgid "Scan"
+msgstr "扫描"
+
+#: crates/purge-gtk/src/views/scanlist.rs:117
+#: crates/purge-gtk/src/views/scanlist.rs:245
+msgid "All"
+msgstr "全部"
+
+#: crates/purge-gtk/src/views/scanlist.rs:128
+msgid "Search"
+msgstr "搜索"
+
+#: crates/purge-gtk/src/views/scanlist.rs:138
+msgid "Any time"
+msgstr "不限时间"
+
+#: crates/purge-gtk/src/views/scanlist.rs:139
+msgid "Over 1 month ago"
+msgstr "超过 1 个月前"
+
+#: crates/purge-gtk/src/views/scanlist.rs:140
+msgid "Over 3 months ago"
+msgstr "超过 3 个月前"
+
+#: crates/purge-gtk/src/views/scanlist.rs:141
+msgid "Over 6 months ago"
+msgstr "超过 6 个月前"
+
+#: crates/purge-gtk/src/views/scanlist.rs:142
+msgid "Over 1 year ago"
+msgstr "超过 1 年前"
+
+#: crates/purge-gtk/src/views/scanlist.rs:146
+#: crates/purge-gtk/src/views/scanlist.rs:152
+msgid "Size"
+msgstr ""
+
+#: crates/purge-gtk/src/views/scanlist.rs:148
+msgid "Last used"
+msgstr ""
+
+#: crates/purge-gtk/src/views/scanlist.rs:153
+msgid "Date"
+msgstr ""
+
+#: crates/purge-gtk/src/views/scanlist.rs:154
+msgid "Name"
+msgstr "名称"
+
+#: crates/purge-gtk/src/views/scanlist.rs:157
+msgid "Sort"
+msgstr ""
+
+#: crates/purge-gtk/src/views/scanlist.rs:162
+#: crates/purge-gtk/src/views/scanlist.rs:615
+msgid "Delete Extra Copies"
+msgstr ""
+
+#: crates/purge-gtk/src/views/scanlist.rs:176
+msgid "Select All"
+msgstr "全选"
+
+#: crates/purge-gtk/src/views/scanlist.rs:196
+msgid "Move to Trash…"
+msgstr ""
+
+#: crates/purge-gtk/src/views/scanlist.rs:196
+msgid "Clean Selected…"
+msgstr ""
+
+#: crates/purge-gtk/src/views/scanlist.rs:249
+msgid "Duplicates"
+msgstr "重复文件"
+
+#: crates/purge-gtk/src/views/scanlist.rs:468
+msgid "Looking…"
+msgstr ""
+
+#: crates/purge-gtk/src/views/scanlist.rs:478
+msgid "Press Scan to look."
+msgstr ""
+
+#: crates/purge-gtk/src/views/scanlist.rs:510
+msgid "Deleted permanently, not moved to the Trash"
+msgstr "永久删除，不会移到废纸篓"
+
+#: crates/purge-gtk/src/views/scanlist.rs:540
+msgid "Show {n} more"
+msgstr ""
+
+#: crates/purge-gtk/src/views/scanlist.rs:561
+msgid "Nothing selected"
+msgstr ""
+
+#: crates/purge-gtk/src/views/scanlist.rs:561
+msgid "{n} selected"
+msgid_plural "{n} selected"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/purge-gtk/src/views/scanlist.rs:579
+msgid "These move to the Trash, so you can put them back."
+msgstr ""
+
+#: crates/purge-gtk/src/views/scanlist.rs:580
+msgid ""
+"Tools from a script move to the Trash. Tools from a package manager are "
+"removed by that manager, for good."
+msgstr ""
+
+#: crates/purge-gtk/src/views/scanlist.rs:581
+msgid ""
+"Purge checks each item again right before it moves. Files go to the Trash "
+"unless marked otherwise."
+msgstr ""
+
+#: crates/purge-gtk/src/views/scanlist.rs:606
+msgid "Copies of {name}"
+msgstr ""
+
+#: crates/purge-gtk/src/views/scanlist.rs:608
+msgid "Suggested copy to keep"
+msgstr ""
+
+#: crates/purge-gtk/src/views/scanlist.rs:616
+msgid ""
+"One copy of each set stays. Purge suggests which, and you can keep a "
+"different one by changing the ticks. If every copy of a set is ticked, the "
+"last one is kept."
+msgstr ""
+
+#: crates/purge-gtk/src/views/settings.rs:65
+msgid "Settings"
+msgstr "设置"
+
+#: crates/purge-gtk/src/views/settings.rs:69
+msgid "General"
+msgstr "通用"
+
+#: crates/purge-gtk/src/views/settings.rs:70
+msgid "Launch Purge at login"
+msgstr "登录时启动 Purge"
+
+#: crates/purge-gtk/src/views/settings.rs:75
+msgid "Couldn't change the login item."
+msgstr ""
+
+#: crates/purge-gtk/src/views/settings.rs:78
+msgid "Start in the menu bar"
+msgstr ""
+
+#: crates/purge-gtk/src/views/settings.rs:78
+msgid "At login, open only the menu bar companion, not the window."
+msgstr ""
+
+#: crates/purge-gtk/src/views/settings.rs:87
+msgid "Keep Purge in the menu bar"
+msgstr "在菜单栏保留 Purge"
+
+#: crates/purge-gtk/src/views/settings.rs:87
+msgid ""
+"Purge keeps running after you close the window. On GNOME this needs the "
+"AppIndicator extension."
+msgstr ""
+
+#: crates/purge-gtk/src/views/settings.rs:96
+msgid "Appearance"
+msgstr "外观"
+
+#: crates/purge-gtk/src/views/settings.rs:96
+msgid "Auto"
+msgstr "自动"
+
+#: crates/purge-gtk/src/views/settings.rs:96
+msgid "Light"
+msgstr "浅色"
+
+#: crates/purge-gtk/src/views/settings.rs:96
+msgid "Dark"
+msgstr "深色"
+
+#: crates/purge-gtk/src/views/settings.rs:115
+msgid "Cleaning"
+msgstr "清理"
+
+#: crates/purge-gtk/src/views/settings.rs:117
+msgid "Next clean"
+msgstr "下次清理"
+
+#: crates/purge-gtk/src/views/settings.rs:125
+msgid "Every"
+msgstr "每隔"
+
+#: crates/purge-gtk/src/views/settings.rs:126
+msgid "days"
+msgstr ""
+
+#: crates/purge-gtk/src/views/settings.rs:126
+msgid "weeks"
+msgstr ""
+
+#: crates/purge-gtk/src/views/settings.rs:126
+msgid "months"
+msgstr ""
+
+#: crates/purge-gtk/src/views/settings.rs:160
+msgid "How often"
+msgstr "清理频率"
+
+#: crates/purge-gtk/src/views/settings.rs:160
+msgid "Weekly"
+msgstr "每周"
+
+#: crates/purge-gtk/src/views/settings.rs:160
+msgid "Monthly"
+msgstr "每月"
+
+#: crates/purge-gtk/src/views/settings.rs:160
+msgid "Every 3 months"
+msgstr "每 3 个月"
+
+#: crates/purge-gtk/src/views/settings.rs:160
+msgid "Custom"
+msgstr "自定义"
+
+#: crates/purge-gtk/src/views/settings.rs:173
+msgid "Clean automatically"
+msgstr "自动清理"
+
+#: crates/purge-gtk/src/views/settings.rs:173
+msgid ""
+"Purge reminds you when a clean is due and runs it the next time you open "
+"Purge. It never cleans in the background."
+msgstr ""
+
+#: crates/purge-gtk/src/views/settings.rs:192
+msgid "Projects count as stale after"
+msgstr "项目闲置多久后视为过期"
+
+#: crates/purge-gtk/src/views/settings.rs:193
+msgid "1 month"
+msgstr "1 个月"
+
+#: crates/purge-gtk/src/views/settings.rs:193
+msgid "3 months"
+msgstr "3 个月"
+
+#: crates/purge-gtk/src/views/settings.rs:193
+msgid "6 months"
+msgstr "6 个月"
+
+#: crates/purge-gtk/src/views/settings.rs:193
+msgid "1 year"
+msgstr ""
+
+#: crates/purge-gtk/src/views/settings.rs:193
+msgid "2 years"
+msgstr "2 年"
+
+#: crates/purge-gtk/src/views/settings.rs:193
+msgid "Show all"
+msgstr "显示全部"
+
+#: crates/purge-gtk/src/views/settings.rs:200
+msgid ""
+"Age is measured from the last change anywhere in the project, including git "
+"activity."
+msgstr ""
+
+#: crates/purge-gtk/src/views/settings.rs:205
+msgid "Other folders to scan"
+msgstr "要扫描的其他文件夹"
+
+#: crates/purge-gtk/src/views/settings.rs:206
+msgid ""
+"Folders and drives Large Files and Developer Projects scan besides your home "
+"folders. Only disks attached to this computer."
+msgstr ""
+
+#: crates/purge-gtk/src/views/settings.rs:207
+#: crates/purge-gtk/src/views/settings.rs:272
+msgid "Add Folder…"
+msgstr ""
+
+#: crates/purge-gtk/src/views/settings.rs:213
+#: crates/purge-gtk/src/views/settings.rs:218
+msgid "Can't add this folder"
+msgstr ""
+
+#: crates/purge-gtk/src/views/settings.rs:213
+msgid "Purge doesn't scan system folders or your whole home folder this way."
+msgstr ""
+
+#: crates/purge-gtk/src/views/settings.rs:218
+msgid "It is on a network share, a cloud drive, a backup or a synced folder."
+msgstr ""
+
+#: crates/purge-gtk/src/views/settings.rs:232
+msgid "Excluded folders"
+msgstr "排除的文件夹"
+
+#: crates/purge-gtk/src/views/settings.rs:233
+msgid ""
+"Right-click a row in App Caches, Dev Tools or Large Files and choose Exclude "
+"from Scans to add one. Excluding only ever narrows what Purge looks at."
+msgstr ""
+
+#: crates/purge-gtk/src/views/settings.rs:238
+msgid "Uninstalling"
+msgstr "卸载"
+
+#: crates/purge-gtk/src/views/settings.rs:239
+msgid ""
+"Right-click an app's .desktop file or AppImage in Files and choose Uninstall "
+"with Purge."
+msgstr ""
+
+#: crates/purge-gtk/src/views/settings.rs:239
+msgid "Needs the nautilus-python package (sudo apt install python3-nautilus)."
+msgstr ""
+
+#: crates/purge-gtk/src/views/settings.rs:240
+msgid "Uninstall from the Files right-click menu"
+msgstr ""
+
+#: crates/purge-gtk/src/views/settings.rs:244
+msgid "Couldn't change the Files extension."
+msgstr ""
+
+#: crates/purge-gtk/src/views/settings.rs:246
+msgid "Restart Files (nautilus -q) to see the new menu item."
+msgstr ""
+
+#: crates/purge-gtk/src/views/settings.rs:249
+msgid "Review leftovers when an app is deleted"
+msgstr "应用删除后检查残留文件"
+
+#: crates/purge-gtk/src/views/settings.rs:249
+msgid ""
+"A small background watcher notices when an app is removed, even while Purge "
+"is closed, and opens Purge with just that app's leftovers. Nothing moves "
+"without your review."
+msgstr ""
+
+#: crates/purge-gtk/src/views/settings.rs:256
+msgid "Remove system apps without a password"
+msgstr ""
+
+#: crates/purge-gtk/src/views/settings.rs:256
+msgid "Remove system apps"
+msgstr ""
+
+#: crates/purge-gtk/src/views/settings.rs:257
+msgid ""
+"Lets the Purge admin helper remove APT and Snap apps and system junk without "
+"asking for your password each time. Needs Purge installed system-wide."
+msgstr ""
+
+#: crates/purge-gtk/src/views/settings.rs:257
+msgid "Purge asks for an administrator's password each time."
+msgstr ""
+
+#: crates/purge-gtk/src/views/settings.rs:262
+msgid "Couldn't change this"
+msgstr ""
+
+#: crates/purge-gtk/src/views/settings.rs:270
+msgid "Where Purge looks for apps"
+msgstr "Purge 在哪里查找应用"
+
+#: crates/purge-gtk/src/views/settings.rs:271
+msgid ""
+"Besides the system's app lists, ~/Applications and the Applications folder "
+"at the top of any drive you plug in."
+msgstr ""
+
+#: crates/purge-gtk/src/views/settings.rs:288
+msgid "Updates and History"
+msgstr "更新与历史记录"
+
+#: crates/purge-gtk/src/views/settings.rs:289
+msgid "Check for updates automatically"
+msgstr "自动检查更新"
+
+#: crates/purge-gtk/src/views/settings.rs:290
+msgid "Install updates automatically"
+msgstr "自动安装更新"
+
+#: crates/purge-gtk/src/views/settings.rs:290
+msgid ""
+"New versions download in the background and install the next time Purge "
+"quits."
+msgstr ""
+
+#: crates/purge-gtk/src/views/settings.rs:293
+msgid "Cleaning history"
+msgstr "清理历史记录"
+
+#: crates/purge-gtk/src/views/settings.rs:300
+#: crates/purge-gtk/src/views/settings.rs:458
+msgid "Uninstall Purge"
+msgstr "卸载 Purge"
+
+#: crates/purge-gtk/src/views/settings.rs:301
+msgid ""
+"Turns off everything Purge runs in the background, then moves Purge to the "
+"Trash."
+msgstr ""
+
+#: crates/purge-gtk/src/views/settings.rs:302
+#: crates/purge-gtk/src/views/uninstaller.rs:93
+msgid "Uninstall…"
+msgstr "卸载…"
+
+#: crates/purge-gtk/src/views/settings.rs:334
+#: crates/purge-gtk/src/views/settings.rs:474
+msgid "Off"
+msgstr "关"
+
+#: crates/purge-gtk/src/views/settings.rs:356
+msgid "Remove from the list"
+msgstr ""
+
+#: crates/purge-gtk/src/views/settings.rs:367
+msgid "Not connected: skipped until it is back"
+msgstr ""
+
+#: crates/purge-gtk/src/views/settings.rs:368
+msgid "None yet"
+msgstr "暂无"
+
+#: crates/purge-gtk/src/views/settings.rs:374
+msgid "Nothing excluded"
+msgstr "没有排除项"
+
+#: crates/purge-gtk/src/views/settings.rs:380
+msgid "No extra folders"
+msgstr ""
+
+#: crates/purge-gtk/src/views/settings.rs:386
+msgid "No cleanups yet"
+msgstr ""
+
+#: crates/purge-gtk/src/views/settings.rs:391
+msgid "{size} freed in all"
+msgstr ""
+
+#: crates/purge-gtk/src/views/settings.rs:424
+msgid "Moved to the Trash"
+msgstr ""
+
+#: crates/purge-gtk/src/views/settings.rs:426
+msgid "Skipped"
+msgstr "已跳过"
+
+#: crates/purge-gtk/src/views/settings.rs:467
+msgid ""
+"Purge turns off what it runs in the background, checks each one really "
+"stopped, then moves itself to the Trash and quits."
+msgstr ""
+
+#: crates/purge-gtk/src/views/settings.rs:474
+msgid "On"
+msgstr "开"
+
+#: crates/purge-gtk/src/views/settings.rs:478
+msgid "Also move settings and history to the Trash"
+msgstr "同时将设置和历史记录移到废纸篓"
+
+#: crates/purge-gtk/src/views/settings.rs:480
+msgid "Nothing is deleted permanently; you empty the Trash when you're ready."
+msgstr ""
+
+#: crates/purge-gtk/src/views/settings.rs:500
+msgid "Purge is uninstalled"
+msgstr ""
+
+#: crates/purge-gtk/src/views/settings.rs:500
+msgid "Your files were not touched. Purge is in the Trash and will quit now."
+msgstr ""
+
+#: crates/purge-gtk/src/views/settings.rs:501
+msgid "Quit"
+msgstr "退出"
+
+#: crates/purge-gtk/src/views/settings.rs:511
+msgid "Purge couldn't uninstall itself"
+msgstr ""
+
+#: crates/purge-gtk/src/views/settings.rs:519
+msgid "Some parts are still on"
+msgstr "部分项目仍处于开启状态"
+
+#: crates/purge-gtk/src/views/settings.rs:519
+msgid "Uninstall Anyway"
+msgstr "仍然卸载"
+
+#: crates/purge-gtk/src/views/uninstaller.rs:48
+msgid "App Uninstaller"
+msgstr "卸载工具"
+
+#: crates/purge-gtk/src/views/uninstaller.rs:63
+msgid "Search apps"
+msgstr "搜索应用"
+
+#: crates/purge-gtk/src/views/uninstaller.rs:84
+msgid ""
+"Apps in other folders? Add them under Settings → Where Purge looks for apps. "
+"You can also drop an app's .desktop file or AppImage on this window."
+msgstr ""
+
+#: crates/purge-gtk/src/views/uninstaller.rs:177
+msgid "{n} app"
+msgid_plural "{n} apps"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/purge-gtk/src/views/uninstaller.rs:195
+msgid "{name} ({n} apps)"
+msgstr ""
+
+#: crates/purge-gtk/src/views/uninstaller.rs:258
+msgid "Looking for apps…"
+msgstr ""
+
+#: crates/purge-gtk/src/views/uninstaller.rs:258
+msgid "Press Scan to list your apps."
+msgstr ""
+
+#: crates/purge-gtk/src/views/uninstaller.rs:269
+msgid "Select apps to uninstall"
+msgstr ""
+
+#: crates/purge-gtk/src/views/uninstaller.rs:271
+msgid "{n} app selected"
+msgid_plural "{n} apps selected"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/purge-gtk/src/views/uninstaller.rs:319
+msgid ""
+"Each app is asked to quit first, gently. Leftovers move to the Trash. Apps "
+"from APT, Flatpak or Snap are removed by that package manager, for good, and "
+"it may ask for your password."
+msgstr ""
+
+#: crates/purge-gtk/src/views/uninstaller.rs:321
+msgid ""
+"Each app is asked to quit first, gently. Everything ticked moves to the "
+"Trash, so it can all come back."
+msgstr ""
+
+#: crates/purge-gtk/src/views/uninstaller.rs:348
+msgid "Not an installed app"
+msgstr ""
+
+#: crates/purge-gtk/src/views/uninstaller.rs:348
+msgid "Purge couldn't match this file to an app it can uninstall."
+msgstr ""
+
+#: crates/purge-gtk/src/views/uninstaller.rs:374
+msgid "{app} was removed"
+msgstr ""
+
+#: crates/purge-gtk/src/views/uninstaller.rs:375
+msgid ""
+"These files were left behind. Exact matches are ticked; looser matches are "
+"not, so check them first."
+msgstr ""
+
+#: crates/purge-gtk/src/window.rs:232
+msgid "Trash: {size}"
+msgstr ""
+
+#: catalog.json:thumbnails
+msgid "Thumbnails"
+msgstr ""
+
+#: catalog.json:thumbnails
+msgid ""
+"Small previews Files and other apps draw for your pictures, videos and "
+"documents. They are drawn again the next time you open a folder."
+msgstr ""
+
+#: catalog.json:firefox-cache
+msgid "Firefox"
+msgstr ""
+
+#: catalog.json:firefox-cache
+msgid ""
+"Firefox's web cache: copies of pages, images and scripts from sites you "
+"visited. Logins, bookmarks and history live in your profile, not here. Pages "
+"load a little slower the first time after cleaning."
+msgstr ""
+
+#: catalog.json:thunderbird-cache
+msgid "Thunderbird"
+msgstr ""
+
+#: catalog.json:thunderbird-cache
+msgid ""
+"Thunderbird's web cache for message content and add-ons. Your mail and "
+"accounts live in the profile folder, which Purge leaves alone."
+msgstr ""
+
+#: catalog.json:chrome-cache
+msgid "Google Chrome"
+msgstr "Google Chrome 浏览器"
+
+#: catalog.json:chrome-cache
+msgid ""
+"Chrome's disk cache of pages and media. Your profile, passwords and "
+"extensions are kept in ~/.config. Sites load a little slower the first time "
+"after cleaning."
+msgstr ""
+
+#: catalog.json:chromium-cache
+msgid "Chromium"
+msgstr ""
+
+#: catalog.json:chromium-cache
+msgid ""
+"Chromium's disk cache of pages and media. Your profile stays in ~/.config/"
+"chromium."
+msgstr ""
+
+#: catalog.json:brave-cache
+msgid "Brave"
+msgstr ""
+
+#: catalog.json:brave-cache
+msgid ""
+"Brave's disk cache of pages and media. Your profile stays in ~/.config/"
+"BraveSoftware."
+msgstr ""
+
+#: catalog.json:edge-cache
+msgid "Microsoft Edge"
+msgstr ""
+
+#: catalog.json:edge-cache
+msgid "Edge's disk cache of pages and media. Your profile stays in ~/.config."
+msgstr ""
+
+#: catalog.json:vivaldi-cache
+msgid "Vivaldi"
+msgstr ""
+
+#: catalog.json:vivaldi-cache
+msgid "Vivaldi's disk cache of pages and media."
+msgstr ""
+
+#: catalog.json:opera-cache
+msgid "Opera"
+msgstr ""
+
+#: catalog.json:opera-cache
+msgid "Opera's disk cache of pages and media."
+msgstr ""
+
+#: catalog.json:epiphany-cache
+msgid "GNOME Web"
+msgstr ""
+
+#: catalog.json:epiphany-cache
+msgid "GNOME Web's page cache. Bookmarks and history are kept elsewhere."
+msgstr ""
+
+#: catalog.json:spotify-cache
+msgid "Spotify"
+msgstr "Spotify 应用"
+
+#: catalog.json:spotify-cache
+msgid ""
+"Spotify's streaming cache. It can also hold songs you saved for offline "
+"listening, which would download again."
+msgstr ""
+
+#: catalog.json:mesa-shader-cache
+msgid "Graphics Shader Cache"
+msgstr ""
+
+#: catalog.json:mesa-shader-cache
+msgid ""
+"Compiled shaders your graphics driver keeps so games and apps start faster. "
+"They are compiled again as needed, so the first launch after cleaning may "
+"stutter briefly."
+msgstr ""
+
+#: catalog.json:fontconfig-cache
+msgid "Font Cache"
+msgstr ""
+
+#: catalog.json:fontconfig-cache
+msgid ""
+"An index of your installed fonts. It is rebuilt automatically the next time "
+"an app starts."
+msgstr ""
+
+#: catalog.json:tracker-cache
+msgid "Search Index"
+msgstr ""
+
+#: catalog.json:tracker-cache
+msgid ""
+"The index GNOME's search builds of your files. It is rebuilt in the "
+"background, so search results may be incomplete for a while after cleaning."
+msgstr ""
+
+#: catalog.json:gnome-software-cache
+msgid "GNOME Software"
+msgstr ""
+
+#: catalog.json:gnome-software-cache
+msgid ""
+"Screenshots, icons and app listings GNOME Software downloaded. They download "
+"again when you browse."
+msgstr ""
+
+#: catalog.json:gstreamer-cache
+msgid "GStreamer Registry"
+msgstr ""
+
+#: catalog.json:gstreamer-cache
+msgid ""
+"A list of media plugins GStreamer builds on first use. Rebuilt automatically."
+msgstr ""
+
+#: catalog.json:gimp-cache
+msgid "GIMP"
+msgstr ""
+
+#: catalog.json:gimp-cache
+msgid "GIMP's tile and filter caches. Your images and settings are not here."
+msgstr ""
+
+#: catalog.json:inkscape-cache
+msgid "Inkscape"
+msgstr ""
+
+#: catalog.json:inkscape-cache
+msgid "Inkscape's font and extension cache. Rebuilt when you open Inkscape."
+msgstr ""
+
+#: catalog.json:darktable-cache
+msgid "darktable Thumbnails"
+msgstr ""
+
+#: catalog.json:darktable-cache
+msgid ""
+"Preview images (mipmaps) darktable makes of your photos. Your edits live in "
+"the library database and sidecar files, which Purge leaves alone."
+msgstr ""
+
+#: catalog.json:shotwell-cache
+msgid "Shotwell Thumbnails"
+msgstr ""
+
+#: catalog.json:shotwell-cache
+msgid ""
+"Thumbnails Shotwell keeps for your library. They are made again when you "
+"browse."
+msgstr ""
+
+#: catalog.json:blender-cache
+msgid "Blender"
+msgstr ""
+
+#: catalog.json:blender-cache
+msgid ""
+"Blender's cache of compiled shaders and previews. Your .blend files are "
+"elsewhere."
+msgstr ""
+
+#: catalog.json:kdenlive-cache
+msgid "Kdenlive Proxies and Thumbnails"
+msgstr ""
+
+#: catalog.json:kdenlive-cache
+msgid ""
+"Proxy clips, audio thumbnails and previews Kdenlive renders. Opening a "
+"project renders them again, which can take minutes on long projects."
+msgstr ""
+
+#: catalog.json:vlc-cache
+msgid "VLC"
+msgstr ""
+
+#: catalog.json:vlc-cache
+msgid "VLC's art and plugin cache. Rebuilt automatically."
+msgstr ""
+
+#: catalog.json:evolution-cache
+msgid "Evolution"
+msgstr ""
+
+#: catalog.json:evolution-cache
+msgid ""
+"Evolution's copy of mail, calendars and contacts kept for offline use. "
+"Accounts stay set up, but everything downloads again, and mail you only kept "
+"offline could be lost."
+msgstr ""
+
+#: catalog.json:wine-cache
+msgid "Wine Installers"
+msgstr ""
+
+#: catalog.json:wine-cache
+msgid ""
+"Installers Wine and winetricks downloaded (Gecko, Mono, redistributables). "
+"They download again if a prefix needs them."
+msgstr ""
+
+#: catalog.json:lutris-cache
+msgid "Lutris"
+msgstr ""
+
+#: catalog.json:lutris-cache
+msgid ""
+"Lutris's downloads: installers, runners and banners. Games you already "
+"installed don't need them."
+msgstr ""
+
+#: catalog.json:aur-helper-cache
+msgid "AUR Build Cache"
+msgstr ""
+
+#: catalog.json:aur-helper-cache
+msgid ""
+"Source files and build folders your AUR helper kept after installing "
+"packages."
+msgstr ""
+
+#: catalog.json:steam-shadercache
+msgid "Steam Shader Cache"
+msgstr ""
+
+#: catalog.json:steam-shadercache
+msgid ""
+"Shaders Steam precompiled for your games. Steam downloads or compiles them "
+"again before a game starts."
+msgstr ""
+
+#: catalog.json:steam-httpcache
+msgid "Steam Web Cache"
+msgstr ""
+
+#: catalog.json:steam-httpcache
+msgid ""
+"Store pages and images the Steam client cached. Games and saves are "
+"untouched."
+msgstr ""
+
+#: catalog.json:steam-logs
+msgid "Steam Logs"
+msgstr ""
+
+#: catalog.json:steam-logs
+msgid "Log files and crash dumps from the Steam client."
+msgstr ""
+
+#: catalog.json:telegram-media
+msgid "Telegram Media Cache"
+msgstr "Telegram 媒体缓存"
+
+#: catalog.json:telegram-media
+msgid ""
+"Photos, videos and stickers Telegram cached from your chats. They stay in "
+"the cloud and download again when you scroll back."
+msgstr ""
+
+#: catalog.json:xsession-errors
+msgid "Session Error Logs"
+msgstr ""
+
+#: catalog.json:xsession-errors
+msgid ""
+"Messages apps printed while your session ran. Only useful when chasing a bug."
+msgstr ""
+
+#: catalog.json:xorg-logs
+msgid "Xorg Logs"
+msgstr ""
+
+#: catalog.json:xorg-logs
+msgid "Logs from the X server. A new one is written each login."
+msgstr ""
+
+#: catalog.json:crash-reports
+msgid ""
+"Reports Ubuntu's crash reporter wrote when an app of yours crashed. Only "
+"useful if you still want to send them."
+msgstr ""
+
+#: catalog.json:apt-cache
+msgid ""
+"Copies of every .deb package APT downloaded to install or update software. "
+"Installed software doesn't need them. Removed with apt-get clean, for good."
+msgstr ""
+
+#: catalog.json:journal
+msgid ""
+"The system log. Purge trims entries older than two weeks with journalctl, "
+"for good. Recent logs stay."
+msgstr ""
+
+#: catalog.json:flatpak-unused
+msgid ""
+"Runtimes and extensions no installed Flatpak app needs any more. Removed "
+"with flatpak uninstall --unused, for good. An app that needs one downloads "
+"it again."
+msgstr ""
+
+#: catalog.json:snap-disabled
+msgid "Old Snap Revisions"
+msgstr ""
+
+#: catalog.json:snap-disabled
+msgid ""
+"Older revisions snapd keeps so it can roll an app back after an update. "
+"Removed with snap remove --revision, for good, so that roll back is no "
+"longer possible."
+msgstr ""
+
+#: catalog.json:coredumps
+msgid "Memory dumps systemd saved when programs crashed. Removed for good."
+msgstr ""
+
+#: catalog.json:xdg-cache
+msgid "Cache folder"
+msgstr ""
+
+#: catalog.json:xdg-cache
+msgid ""
+"A folder in your cache folder (~/.cache) that Purge doesn't have a "
+"description for. By the XDG rules apps may only keep data here they can "
+"recreate, but some apps break that rule, so check what it is first."
+msgstr ""
+
+#: catalog.json:flatpak-cache
+msgid "Flatpak App Cache"
+msgstr ""
+
+#: catalog.json:flatpak-cache
+msgid ""
+"The cache folder of a Flatpak app (~/.var/app/<app>/cache). The app "
+"recreates it. Its settings and data folders are left alone."
+msgstr ""
+
+#: catalog.json:snap-cache
+msgid "Snap App Cache"
+msgstr ""
+
+#: catalog.json:snap-cache
+msgid ""
+"The cache folder of a Snap app. The app recreates it. Its settings and data "
+"are left alone."
+msgstr ""
+
+#: catalog.json:chromium-shape-cache
+msgid "Browser Engine Cache"
+msgstr ""
+
+#: catalog.json:chromium-shape-cache
+msgid ""
+"Chromium's disk, code and GPU caches inside an app's profile. Browsers and "
+"Electron apps (VS Code, Slack, Discord, …) rebuild them on the next launch. "
+"Logins and settings are kept."
+msgstr ""
+
+#: catalog.json:unfinished-downloads
+msgid ""
+"Downloads a browser started and never finished (.crdownload, .part). If one "
+"is still downloading, cleaning it stops the download."
+msgstr ""
+
+#: catalog.json:npm
+msgid "npm Cache"
+msgstr ""
+
+#: catalog.json:npm
+msgid ""
+"Package tarballs npm downloaded. npm fetches them again on the next install."
+msgstr ""
+
+#: catalog.json:pnpm
+msgid "pnpm Store"
+msgstr ""
+
+#: catalog.json:pnpm
+msgid ""
+"pnpm's shared package store. Projects link into it, so after cleaning run "
+"pnpm install in each project you keep working on."
+msgstr ""
+
+#: catalog.json:yarn
+msgid "Yarn Cache"
+msgstr ""
+
+#: catalog.json:yarn
+msgid "Package archives Yarn downloaded. Fetched again on the next install."
+msgstr ""
+
+#: catalog.json:bun
+msgid "Bun Cache"
+msgstr ""
+
+#: catalog.json:bun
+msgid "Packages Bun downloaded. Fetched again on the next install."
+msgstr ""
+
+#: catalog.json:deno
+msgid "Deno Cache"
+msgstr ""
+
+#: catalog.json:deno
+msgid ""
+"Remote modules and compiled code Deno cached. Downloaded again when a script "
+"runs."
+msgstr ""
+
+#: catalog.json:node-gyp
+msgid "node-gyp Headers"
+msgstr "node-gyp 头文件"
+
+#: catalog.json:node-gyp
+msgid ""
+"Node.js headers node-gyp downloads to build native modules. Downloaded again "
+"when needed."
+msgstr ""
+
+#: catalog.json:typescript
+msgid "TypeScript Type Cache"
+msgstr "TypeScript 类型缓存"
+
+#: catalog.json:typescript
+msgid ""
+"Type definitions editors download for JavaScript projects. Downloaded again "
+"by your editor."
+msgstr ""
+
+#: catalog.json:electron
+msgid "Electron Downloads"
+msgstr ""
+
+#: catalog.json:electron
+msgid ""
+"Electron binaries downloaded when building Electron apps. Downloaded again "
+"on the next build."
+msgstr ""
+
+#: catalog.json:cypress
+msgid "Cypress Binaries"
+msgstr ""
+
+#: catalog.json:cypress
+msgid "Cypress test runner binaries. Installed again by npm install."
+msgstr ""
+
+#: catalog.json:playwright
+msgid "Playwright Browsers"
+msgstr "Playwright 浏览器"
+
+#: catalog.json:playwright
+msgid ""
+"Browsers Playwright downloaded for testing. Run npx playwright install to "
+"get them back."
+msgstr ""
+
+#: catalog.json:puppeteer
+msgid "Puppeteer Browsers"
+msgstr "Puppeteer 浏览器"
+
+#: catalog.json:puppeteer
+msgid ""
+"Chrome builds Puppeteer downloaded. Run npx puppeteer browsers install "
+"chrome to get them back."
+msgstr ""
+
+#: catalog.json:pip
+msgid "pip Cache"
+msgstr ""
+
+#: catalog.json:pip
+msgid "Wheels and downloads pip cached. Fetched again on the next install."
+msgstr ""
+
+#: catalog.json:uv
+msgid "uv Cache"
+msgstr ""
+
+#: catalog.json:uv
+msgid ""
+"Packages uv cached. Environments uv already built keep working; new installs "
+"fetch again."
+msgstr ""
+
+#: catalog.json:poetry-cache
+msgid "Poetry Cache"
+msgstr ""
+
+#: catalog.json:poetry-cache
+msgid "Package downloads Poetry cached. Fetched again on the next install."
+msgstr ""
+
+#: catalog.json:poetry-venvs
+msgid "Poetry Environments"
+msgstr ""
+
+#: catalog.json:poetry-venvs
+msgid ""
+"Virtual environments Poetry made for your projects. Run poetry install in a "
+"project to make its environment again."
+msgstr ""
+
+#: catalog.json:pipenv
+msgid "Pipenv Cache"
+msgstr ""
+
+#: catalog.json:pipenv
+msgid "Downloads Pipenv cached."
+msgstr ""
+
+#: catalog.json:pre-commit
+msgid "pre-commit Environments"
+msgstr "pre-commit 环境"
+
+#: catalog.json:pre-commit
+msgid "Hook environments pre-commit builds. Built again on the next commit."
+msgstr ""
+
+#: catalog.json:cargo-registry
+msgid "Cargo Registry"
+msgstr ""
+
+#: catalog.json:cargo-registry
+msgid ""
+"Crates Cargo downloaded and unpacked. Fetched again on the next build. Tools "
+"you installed with cargo install stay."
+msgstr ""
+
+#: catalog.json:sccache
+msgid "sccache"
+msgstr ""
+
+#: catalog.json:sccache
+msgid ""
+"Compiled objects sccache keeps to speed up builds. The next build is slower."
+msgstr ""
+
+#: catalog.json:ccache
+msgid "ccache"
+msgstr ""
+
+#: catalog.json:ccache
+msgid ""
+"Compiled objects ccache keeps to speed up C and C++ builds. The next build "
+"is slower."
+msgstr ""
+
+#: catalog.json:go-build
+msgid "Go Build Cache"
+msgstr "Go 构建缓存"
+
+#: catalog.json:go-build
+msgid "Compiled packages Go keeps between builds. The next build is slower."
+msgstr ""
+
+#: catalog.json:golangci-lint
+msgid "golangci-lint Cache"
+msgstr ""
+
+#: catalog.json:golangci-lint
+msgid "Lint results golangci-lint cached."
+msgstr ""
+
+#: catalog.json:go-mod
+msgid ""
+"Every Go module your projects downloaded. go build fetches them again; "
+"offline builds will fail until then."
+msgstr ""
+
+#: catalog.json:gradle-caches
+msgid "Gradle Caches"
+msgstr ""
+
+#: catalog.json:gradle-caches
+msgid ""
+"Dependencies and build outputs Gradle cached. The next build downloads what "
+"it needs."
+msgstr ""
+
+#: catalog.json:gradle-wrapper
+msgid "Gradle Distributions"
+msgstr ""
+
+#: catalog.json:gradle-wrapper
+msgid ""
+"Gradle versions the wrapper downloaded for your projects. Each is downloaded "
+"again when a project builds."
+msgstr ""
+
+#: catalog.json:maven
+msgid "Maven Repository"
+msgstr ""
+
+#: catalog.json:maven
+msgid ""
+"Every artifact Maven downloaded. Artifacts you installed locally with mvn "
+"install are here too and would need building again."
+msgstr ""
+
+#: catalog.json:ivy-coursier
+msgid "sbt and Coursier Caches"
+msgstr ""
+
+#: catalog.json:ivy-coursier
+msgid ""
+"Dependencies sbt and Coursier downloaded. Fetched again on the next build."
+msgstr ""
+
+#: catalog.json:pub-cache
+msgid "Dart and Flutter Packages"
+msgstr ""
+
+#: catalog.json:pub-cache
+msgid ""
+"Packages pub downloaded. Global tools activated with dart pub global are "
+"here too. Run flutter pub get in your projects afterwards."
+msgstr ""
+
+#: catalog.json:android-cache
+msgid "Android Build Cache"
+msgstr "Android 构建缓存"
+
+#: catalog.json:android-cache
+msgid ""
+"Build caches in ~/.android that the next build recreates. Emulators, the key "
+"your phones trust for debugging, and your debug signing key are left alone."
+msgstr ""
+
+#: catalog.json:composer
+msgid "Composer Cache"
+msgstr "Composer 缓存"
+
+#: catalog.json:composer
+msgid "Packages Composer downloaded. Fetched again on the next install."
+msgstr ""
+
+#: catalog.json:gem
+msgid "RubyGems Downloads"
+msgstr ""
+
+#: catalog.json:gem
+msgid "Gem specs and downloads RubyGems cached. Installed gems stay."
+msgstr ""
+
+#: catalog.json:bundler
+msgid "Bundler Cache"
+msgstr "Bundler 缓存"
+
+#: catalog.json:bundler
+msgid "Gems Bundler downloaded. Fetched again by bundle install."
+msgstr ""
+
+#: catalog.json:nuget
+msgid "NuGet Packages"
+msgstr ""
+
+#: catalog.json:nuget
+msgid ""
+"Packages .NET restored for your projects. dotnet restore fetches them again."
+msgstr ""
+
+#: catalog.json:terraform
+msgid "Terraform Plugin Cache"
+msgstr "Terraform 插件缓存"
+
+#: catalog.json:terraform
+msgid "Providers Terraform cached. terraform init downloads them again."
+msgstr ""
+
+#: catalog.json:bazel
+msgid "Bazel Cache"
+msgstr ""
+
+#: catalog.json:bazel
+msgid ""
+"Bazel's output base and downloads for every workspace. The next build starts "
+"from scratch, which can take a long time."
+msgstr ""
+
+#: catalog.json:jetbrains-cache
+msgid "JetBrains IDE Caches"
+msgstr ""
+
+#: catalog.json:jetbrains-cache
+msgid ""
+"Indexes and caches of your JetBrains IDEs. The IDE re-indexes your projects "
+"on next open. Settings and plugins are kept."
+msgstr ""
+
+#: catalog.json:vscode-cache
+msgid "VS Code Caches"
+msgstr ""
+
+#: catalog.json:vscode-cache
+msgid ""
+"Compiled code, extension downloads and logs VS Code keeps. Settings and "
+"extensions you installed stay."
+msgstr ""
+
+#: catalog.json:vscode-workspace
+msgid "VS Code Workspace Storage"
+msgstr ""
+
+#: catalog.json:vscode-workspace
+msgid ""
+"Per-folder state VS Code and its extensions keep: open editors, local "
+"history, and extension data such as chat history. Reopening a folder starts "
+"fresh."
+msgstr ""
+
+#: catalog.json:cursor-cache
+msgid "Cursor Caches"
+msgstr ""
+
+#: catalog.json:cursor-cache
+msgid "Compiled code, extension downloads and logs Cursor keeps."
+msgstr ""
+
+#: catalog.json:cursor-workspace
+msgid "Cursor Workspace Storage"
+msgstr ""
+
+#: catalog.json:cursor-workspace
+msgid "Per-folder state Cursor keeps, including chat history for each folder."
+msgstr ""
+
+#: catalog.json:vscodium-cache
+msgid "VSCodium Caches"
+msgstr ""
+
+#: catalog.json:vscodium-cache
+msgid "Compiled code and logs VSCodium keeps."
+msgstr ""
+
+#: catalog.json:clangd
+msgid "clangd Index"
+msgstr ""
+
+#: catalog.json:clangd
+msgid ""
+"Indexes C and C++ language servers build. Rebuilt when you open a project."
+msgstr ""
+
+#: catalog.json:docker-build
+msgid ""
+"Layers Docker's builder cached. Removed with docker builder prune, for good; "
+"the next build runs every step again. Images and containers are kept."
+msgstr ""
+
+#: catalog.json:android-avd
+msgid "Android Emulator"
+msgstr ""
+
+#: catalog.json:android-avd
+msgid ""
+"A virtual Android device from Android Studio, with its apps and data. A "
+"running emulator can't be selected."
+msgstr ""
+
+#: catalog.json:android-sdk-package
+msgid "Android SDK Package"
+msgstr ""
+
+#: catalog.json:android-sdk-package
+msgid ""
+"A system image or build-tools version in your Android SDK. Android Studio's "
+"SDK Manager can install it again."
+msgstr ""
+
+#: catalog.json:old-ide-version
+msgid "Older IDE Version"
+msgstr ""
+
+#: catalog.json:old-ide-version
+msgid ""
+"Caches or plugins from an older version of an IDE you have since updated."
+msgstr ""
+
+#: catalog.json:old-tool-version
+msgid "Older Tool Version"
+msgstr ""
+
+#: catalog.json:old-tool-version
+msgid ""
+"A version a version manager installed that is not your default and not "
+"pinned by a project Purge can see. It can be installed again."
+msgstr ""
+
+#: catalog.json:project-artifact
+msgid "Project Build Output"
+msgstr ""
+
+#: catalog.json:project-artifact
+msgid ""
+"Dependencies or build output inside a project you haven't touched for a "
+"while. Your source files are not touched; the folder comes back when you "
+"install or build again."
+msgstr ""
+
+#: catalog.json:orphan-worktree
+msgid "Orphaned Git Worktree"
+msgstr ""
+
+#: catalog.json:orphan-worktree
+msgid ""
+"A worktree an AI coding tool made, whose repository no longer lists it. "
+"Uncommitted changes in it would go with it."
+msgstr ""

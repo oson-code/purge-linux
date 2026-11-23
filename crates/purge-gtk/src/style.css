@@ -1,0 +1,127 @@
+/* Purge design tokens (docs/design-system.md): warm graphite neutrals,
+   status colours by job, one primary action per view. */
+
+@define-color text_primary #2E2D2B;
+@define-color text_secondary #64625E;
+@define-color text_tertiary #85827C;
+@define-color surface_base #F6F5F3;
+@define-color surface_card #FFFFFF;
+@define-color surface_raised #FFFFFF;
+@define-color surface_card_hover #F4F2EF;
+@define-color fill_secondary #EFEDEA;
+@define-color fill_secondary_hover #E8E6E2;
+@define-color border_subtle #E6E3DF;
+@define-color border_strong #D5D2CD;
+@define-color action_primary #353431;
+@define-color on_action_primary #FFFFFF;
+@define-color action_destructive #D1312A;
+@define-color status_safe_text #1F7A35;
+@define-color status_safe_fill #E6F4EA;
+@define-color status_check_text #8A5300;
+@define-color status_check_fill #FAEEDA;
+@define-color status_danger_text #B4302A;
+@define-color status_danger_fill #FBE8E5;
+@define-color status_unsure_text #5A5853;
+@define-color status_unsure_fill #EFEDEA;
+@define-color chart_caches #0072B2;
+@define-color chart_dev #E69F00;
+@define-color chart_large #CC79A7;
+@define-color chart_apps #009E73;
+@define-color chart_leftovers #D55E00;
+@define-color chart_else #A8A49D;
+@define-color chart_free #E6E3DF;
+@define-color bucket_apps #4C8BD6;
+@define-color bucket_files #E0A93B;
+@define-color bucket_alone #E07A5F;
+@define-color bucket_system #9C9890;
+
+@define-color window_bg_color @surface_base;
+@define-color window_fg_color @text_primary;
+@define-color view_bg_color @surface_card;
+@define-color view_fg_color @text_primary;
+@define-color card_bg_color @surface_card;
+@define-color headerbar_bg_color @surface_base;
+@define-color sidebar_bg_color @surface_base;
+@define-color accent_bg_color @action_primary;
+@define-color accent_fg_color @on_action_primary;
+@define-color accent_color @action_primary;
+@define-color destructive_bg_color @action_destructive;
+
+window, popover, dialog { font-family: "Onest", "Cantarell", sans-serif; }
+
+.page-title { font-size: 20px; font-weight: 600; }
+.section-title { font-size: 15px; font-weight: 600; letter-spacing: 0.1px; }
+.headline { font-size: 13px; font-weight: 600; letter-spacing: 0.15px; }
+.row-title { font-size: 13px; font-weight: 500; }
+.callout { font-size: 12px; letter-spacing: 0.25px; color: @text_secondary; }
+.metadata { font-size: 11px; letter-spacing: 0.3px; color: @text_secondary; font-feature-settings: "tnum"; }
+.micro { font-size: 10px; font-weight: 600; letter-spacing: 0.4px; }
+.display { font-size: 56px; font-weight: 700; }
+.display-small { font-size: 36px; font-weight: 700; font-feature-settings: "tnum"; }
+.title-big { font-size: 26px; font-weight: 600; }
+.numbers { font-feature-settings: "tnum"; }
+.tertiary { color: @text_tertiary; }
+.secondary { color: @text_secondary; }
+.mono { font-family: monospace; font-size: 11px; }
+
+.card-purge {
+  background: @surface_card;
+  border: 0.5px solid @border_subtle;
+  border-radius: 14px;
+}
+
+.tag {
+  font-size: 10px; font-weight: 600; letter-spacing: 0.4px;
+  border-radius: 4px; padding: 2px 6px;
+}
+.tag-safe { color: @status_safe_text; background: @status_safe_fill; }
+.tag-check { color: @status_check_text; background: @status_check_fill; }
+.tag-unsure { color: @status_unsure_text; background: @status_unsure_fill; }
+.tag-danger { color: @status_danger_text; background: @status_danger_fill; }
+.tag-label { color: @text_secondary; background: @fill_secondary; }
+
+.icon-tile {
+  border-radius: 7px;
+  background: @fill_secondary;
+  min-width: 28px; min-height: 28px;
+}
+.brand-tile { background: #FFFFFF; border: 0.5px solid @border_subtle; }
+
+button.pill { border-radius: 999px; padding: 4px 14px; font-weight: 600; }
+button.primary-action { background: @action_primary; color: @on_action_primary; }
+button.primary-action:hover { background: shade(@action_primary, 1.15); }
+button.destructive-action { background: @action_destructive; color: white; }
+
+.sidebar-total { font-size: 11px; color: @text_secondary; }
+.sidebar-count { font-size: 11px; color: @text_tertiary; font-feature-settings: "tnum"; }
+
+.chip { border-radius: 8px; padding: 2px 10px; }
+.chip:checked { background: @action_primary; color: @on_action_primary; }
+
+.bottom-bar { border-top: 0.5px solid @border_subtle; padding: 8px 16px; background: @surface_base; }
+
+.segment-label { font-size: 11px; }
+.legend-dot { border-radius: 3px; min-width: 10px; min-height: 10px; }
+.dot-caches { background: @chart_caches; }
+.dot-dev { background: @chart_dev; }
+.dot-large { background: @chart_large; }
+.dot-apps { background: @chart_apps; }
+.dot-leftovers { background: @chart_leftovers; }
+.dot-else { background: @chart_else; }
+.dot-free { background: @chart_free; border: 1px dashed @border_strong; }
+.bucket-apps { background: @bucket_apps; }
+.bucket-files { background: @bucket_files; }
+.bucket-alone { background: @bucket_alone; }
+.bucket-system { background: @bucket_system; }
+
+.app-tile {
+  background: @surface_card;
+  border: 0.5px solid @border_subtle;
+  border-radius: 14px;
+  padding: 12px;
+}
+.app-tile:hover { background: @surface_card_hover; }
+.app-tile.selected { border: 1.5px solid @action_primary; }
+
+.celebrate { padding: 32px; }
+.skeleton { background: @fill_secondary; border-radius: 4px; min-height: 12px; }

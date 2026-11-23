@@ -1,0 +1,31 @@
+[workspace]
+resolver = "2"
+members = ["crates/purge-core", "crates/purge-gtk", "crates/purge-helper", "crates/purge-watch", "crates/purge-cli"]
+default-members = ["crates/purge-core", "crates/purge-helper", "crates/purge-watch", "crates/purge-cli"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+authors = ["Purge for Linux contributors"]
+
+[workspace.dependencies]
+purge-core = { path = "crates/purge-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+libc = "0.2"
+walkdir = "2.5"
+rayon = "1.10"
+blake3 = "1.5"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std", "serde"] }
+tempfile = "3"
+
+[profile.release]
+lto = "thin"
+strip = true
+
+[workspace.lints.clippy]
+type_complexity = "allow"
+large_enum_variant = "allow"
+unnecessary_sort_by = "allow"
+wildcard_enum_match_arm = "warn"

@@ -1,0 +1,16 @@
+[package]
+name = "purge-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+purge-core.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+ed25519-dalek = "2"
+hex = "0.4"
+libc.workspace = true
+
+[lints]
+workspace = true

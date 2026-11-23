@@ -1,0 +1,39 @@
+# Flatpak build. Generate the offline crate sources first:
+#   python3 flatpak-cargo-generator.py ../../Cargo.lock -o cargo-sources.json
+# A sandboxed Purge sees only what it is given: it needs your home folder, and
+# runs package managers on the host through flatpak-spawn. The admin helper,
+# APT removal and system junk are not available from the Flatpak; install the
+# .deb for those.
+app-id: io.github.PurgeLinux
+runtime: org.gnome.Platform
+runtime-version: '49'
+sdk: org.gnome.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: purge
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  - --share=network
+  - --filesystem=home
+  - --filesystem=xdg-data/Trash
+  - --talk-name=org.freedesktop.Flatpak
+  - --talk-name=org.kde.StatusNotifierWatcher
+  - --talk-name=org.freedesktop.FileManager1
+build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin
+  env:
+    CARGO_HOME: /run/build/purge/cargo
+modules:
+  - name: purge
+    buildsystem: simple
+    build-commands:
+      - cargo --offline build --release --workspace
+      - ./scripts/build-locales.sh
+      - DESTDIR=/app sh -c 'sed "s#/usr#/app#g" scripts/install.sh > /tmp/i.sh && sh /tmp/i.sh ""'
+    sources:
+      - type: dir
+        path: ../..
+      - cargo-sources.json

@@ -1,0 +1,19 @@
+[Desktop Entry]
+Type=Application
+Name=Purge
+GenericName=Disk Cleaner
+Comment=Free up your computer. Safely.
+Exec=purge %F
+Icon=io.github.PurgeLinux
+Terminal=false
+Categories=System;Utility;GTK;
+Keywords=clean;cache;junk;disk;space;uninstall;free;
+StartupNotify=true
+DBusActivatable=false
+MimeType=application/x-desktop;application/vnd.appimage;
+X-GNOME-UsesNotifications=true
+Actions=scan;
+
+[Desktop Action scan]
+Name=Scan Everything
+Exec=purge --scan

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.PurgeLinux</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Purge</name>
+  <summary>Free up your computer. Safely.</summary>
+  <description>
+    <p>A free, open-source app that clears the cache and junk your computer piles up on its own. Files go to the Trash by default, so you can put them back.</p>
+    <ul>
+      <li>Overview: where your space went, one bar for the whole disk</li>
+      <li>App Caches: browsers, Flatpak and Snap apps, thumbnails, shader caches and system junk</li>
+      <li>Dev Tools: package manager caches, old toolchains, Android emulators and stale project build folders</li>
+      <li>Large Files: big personal files, duplicates, virtual machines and local AI models</li>
+      <li>App Uninstaller: remove APT, Flatpak, Snap and AppImage apps with their leftovers</li>
+      <li>Safety labels on every item, and a check right before anything moves</li>
+    </ul>
+    <p>Based on Purge for Mac by Jithin Sabu.</p>
+  </description>
+  <launchable type="desktop-id">io.github.PurgeLinux.desktop</launchable>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.1.0" date="2026-11-24"/>
+  </releases>
+</component>

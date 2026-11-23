@@ -1,0 +1,3 @@
+[D-BUS Service]
+Name=io.github.PurgeLinux
+Exec=/usr/bin/purge --gapplication-service
