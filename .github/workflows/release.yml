@@ -1,0 +1,74 @@
+name: Release
+
+# Run by hand (Actions → Release → Run workflow) with a tag such as v0.1.0 that
+# is already pushed and matches the version in Cargo.toml. It builds the .deb,
+# the .tar.gz and SHA256SUMS and attaches them to the GitHub release.
+#
+# Releases are normally built and signed locally (see README → Releases); a
+# tag push doesn't start this workflow, so it can't replace signed files.
+#
+# Optional, for signed in-app updates:
+#   repository variable PURGE_UPDATE_PUBKEY  hex public key from `purge-cli keygen`
+#   repository secret   PURGE_SIGNING_KEY    the matching hex secret key
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to release, e.g. v0.1.0"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    container: ubuntu:26.04
+    steps:
+      - name: Install build dependencies
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            build-essential pkg-config curl ca-certificates git \
+            libgtk-4-dev libadwaita-1-dev gettext dpkg-dev binutils
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+      - name: Install Rust
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs |
+            sh -s -- -y --profile minimal --component rustfmt,clippy
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: Check the tag matches the version
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          if [ "${TAG}" != "v${version}" ]; then
+            echo "Tag ${TAG} doesn't match version ${version} in Cargo.toml" >&2
+            exit 1
+          fi
+      - name: Check
+        run: ./scripts/check.sh
+      - name: Build release files
+        env:
+          PURGE_UPDATE_PUBKEY: ${{ vars.PURGE_UPDATE_PUBKEY }}
+          SIGNING_KEY: ${{ secrets.PURGE_SIGNING_KEY }}
+        run: |
+          if [ -n "$PURGE_UPDATE_PUBKEY" ] && [ -n "$SIGNING_KEY" ]; then
+            export PURGE_UPDATE_REPO="$GITHUB_REPOSITORY"
+            umask 077
+            printf '%s\n' "$SIGNING_KEY" > "$RUNNER_TEMP/signing.key"
+            export PURGE_SIGNING_KEY="$RUNNER_TEMP/signing.key"
+          else
+            echo "No signing key: building without in-app updates."
+            unset PURGE_UPDATE_PUBKEY
+          fi
+          ./scripts/build-release.sh
+          rm -f "$RUNNER_TEMP/signing.key"
+      - name: Publish the release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag }}
+          files: dist/*
+          generate_release_notes: true
