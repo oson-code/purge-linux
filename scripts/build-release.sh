@@ -4,6 +4,8 @@
 #
 # For in-app updates, build with PURGE_UPDATE_REPO=owner/repo and
 # PURGE_UPDATE_PUBKEY=<hex>, and sign with PURGE_SIGNING_KEY=<secret key file>.
+# PURGE_EXTRA_ARCHES="arm64" also builds those CPUs in an emulated container
+# (scripts/build-in-docker.sh).
 set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
@@ -16,6 +18,9 @@ rm -rf "$OUT_DIR"
 mkdir -p "$OUT_DIR"
 "$ROOT/scripts/build-deb.sh"
 "$ROOT/scripts/build-tarball.sh"
+for arch in ${PURGE_EXTRA_ARCHES:-}; do
+  "$ROOT/scripts/build-in-docker.sh" "$arch"
+done
 (cd "$OUT_DIR" && sha256sum -- * > SHA256SUMS)
 echo
 ls -l "$OUT_DIR"
