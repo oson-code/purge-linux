@@ -1214,6 +1214,7 @@ dependencies = [
  "libadwaita",
  "libc",
  "purge-core",
+ "rayon",
  "serde_json",
 ]
 

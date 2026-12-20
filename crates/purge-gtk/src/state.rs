@@ -3,7 +3,7 @@
 //! results back to the main loop.
 
 use gtk::glib;
-use purge_core::delete::{delete_items, record, Report};
+use purge_core::delete::{delete_items_caught, record, Report};
 use purge_core::model::{Category, Item};
 use purge_core::scan::{scan_category, ScanContext};
 use purge_core::store::{LastScan, Settings, Trigger};
@@ -81,6 +81,16 @@ pub fn init() -> Rc<State> {
     st
 }
 
+/// Background work yields the CPU to the window: the calling thread (and the
+/// threads it starts, which inherit it) runs at nice 10. When the window is
+/// idle the work still gets every core; when it draws, it comes first.
+pub fn lower_priority() {
+    unsafe {
+        let tid = libc::syscall(libc::SYS_gettid) as libc::id_t;
+        libc::setpriority(libc::PRIO_PROCESS, tid, 10);
+    }
+}
+
 /// Run `work` on a thread and `done` with its result on the main loop.
 pub fn spawn_bg<T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
@@ -88,6 +98,7 @@ pub fn spawn_bg<T: Send + 'static>(
 ) {
     let (tx, rx) = async_channel::bounded(1);
     std::thread::spawn(move || {
+        lower_priority();
         let _ = tx.send_blocking(work());
     });
     glib::spawn_future_local(async move {
@@ -98,9 +109,13 @@ pub fn spawn_bg<T: Send + 'static>(
 }
 
 enum Msg {
-    Item(Item),
+    /// Everything found so far.
+    Progress(Vec<Item>),
     Done(Vec<Item>),
 }
+
+/// How often a running scan shows what it has found so far.
+const PROGRESS_EVERY: std::time::Duration = std::time::Duration::from_millis(400);
 
 impl State {
     pub fn subscribe(&self, f: impl Fn(&Event) + 'static) {
@@ -116,6 +131,13 @@ impl State {
 
     pub fn items(&self, cat: Category) -> Vec<Item> {
         self.items.borrow().get(&cat).cloned().unwrap_or_default()
+    }
+
+    /// Look at a category's items without copying them. `f` must not change
+    /// the item lists.
+    pub fn with_items<R>(&self, cat: Category, f: impl FnOnce(&[Item]) -> R) -> R {
+        let items = self.items.borrow();
+        f(items.get(&cat).map(|v| v.as_slice()).unwrap_or(&[]))
     }
 
     pub fn total(&self, cat: Category) -> u64 {
@@ -156,12 +178,19 @@ impl State {
         };
         let (tx, rx) = async_channel::unbounded::<Msg>();
         std::thread::spawn(move || {
-            let collected = std::sync::Mutex::new(vec![]);
+            lower_priority();
+            // The worker batches what it finds and copies it here, so the
+            // main loop gets one message per PROGRESS_EVERY, not one per item.
+            let collected = std::sync::Mutex::new((vec![], std::time::Instant::now()));
             scan_category(cat, &ctx, &|i: Item| {
-                let _ = tx.send_blocking(Msg::Item(i.clone()));
-                collected.lock().unwrap().push(i);
+                let mut c = collected.lock().unwrap_or_else(|e| e.into_inner());
+                c.0.push(i);
+                if c.1.elapsed() >= PROGRESS_EVERY {
+                    c.1 = std::time::Instant::now();
+                    let _ = tx.send_blocking(Msg::Progress(c.0.clone()));
+                }
             });
-            let mut all = collected.into_inner().unwrap();
+            let mut all = collected.into_inner().unwrap_or_else(|e| e.into_inner()).0;
             if cat == Category::LargeFiles {
                 purge_core::scan::large::mark_duplicates(&mut all);
             }
@@ -170,17 +199,11 @@ impl State {
         });
         let st = self.clone();
         glib::spawn_future_local(async move {
-            let mut fresh: Vec<Item> = vec![];
-            let mut last_emit = std::time::Instant::now();
             while let Ok(msg) = rx.recv().await {
                 match msg {
-                    Msg::Item(i) => {
-                        fresh.push(i);
-                        if last_emit.elapsed().as_millis() > 400 {
-                            st.items.borrow_mut().insert(cat, fresh.clone());
-                            st.emit(Event::ScanProgress(cat));
-                            last_emit = std::time::Instant::now();
-                        }
+                    Msg::Progress(found) => {
+                        st.items.borrow_mut().insert(cat, found);
+                        st.emit(Event::ScanProgress(cat));
                     }
                     Msg::Done(all) => {
                         st.items.borrow_mut().insert(cat, all);
@@ -258,7 +281,8 @@ impl State {
         let st = self.clone();
         spawn_bg(
             move || {
-                let r = delete_items(&items, trigger, &env, &|a, b, n| {
+                // A panic must not leave `cleaning` set for good.
+                let r = delete_items_caught(&items, trigger, &env, &|a, b, n| {
                     let _ = ptx.send_blocking((a, b, n.to_string()));
                 });
                 record(&env, &r);
@@ -283,10 +307,10 @@ impl State {
                         }
                     }
                 }
-                {
-                    let mut s = st.settings.borrow_mut();
-                    *s = Settings::load(&st.env);
-                }
+                // `record` saved the new total to disk under the settings
+                // lock; reloading the whole file here could undo a change
+                // made in the window meanwhile.
+                st.settings.borrow_mut().lifetime_freed += report.freed();
                 st.emit(Event::Cleaned(report.freed()));
                 for c in cats {
                     st.emit(Event::ScanFinished(c));

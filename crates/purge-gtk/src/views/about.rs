@@ -206,7 +206,14 @@ pub fn install_ready_and_restart() {
 }
 
 /// At quit: install a downloaded update when installing automatically is on.
+/// Runs once, though both Quit and the app's shutdown call it.
 pub fn install_on_quit() {
+    thread_local! {
+        static DONE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+    if DONE.with(|d| d.replace(true)) {
+        return;
+    }
     if let (Some(p), true) = (
         ready_update(),
         state().settings.borrow().auto_install_updates,

@@ -8,20 +8,38 @@ use purge_core::fsutil::{format_size, relative_time, volume_capacity};
 use purge_core::i18n::{fill, tr, trn};
 use purge_core::model::{Category, Item};
 use purge_core::store::{History, Trigger};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+use std::hash::{Hash, Hasher};
 use std::rc::Rc;
+
+/// A category's row, built once; refreshing only changes its text.
+struct CatRow {
+    cat: Category,
+    row: adw::ActionRow,
+    spinner: adw::Spinner,
+    size: gtk::Label,
+    percent: gtk::Label,
+}
 
 pub struct Overview {
     pub widget: gtk::Box,
     bar: gtk::DrawingArea,
     figures: gtk::Label,
-    rows: gtk::ListBox,
+    cat_rows: Vec<CatRow>,
+    else_size: gtk::Label,
+    free_size: gtk::Label,
     hidden: gtk::ListBox,
     clean_btn: gtk::Button,
     scan_btn: gtk::Button,
     status: gtk::Label,
     history_row: gtk::Box,
     segments: Rc<RefCell<Vec<(f64, &'static str, String)>>>,
+    refresh: Rc<ui::Refresh>,
+    /// A hash of what "Hidden in System" shows, to skip rebuilding it.
+    hidden_shown: Cell<Option<u64>>,
+    /// Reload the cleaning history on the next refresh (it only changes
+    /// when Purge cleans).
+    history_stale: Cell<bool>,
 }
 
 const SEGMENTS: [(Category, &str, (f64, f64, f64)); 5] = [
@@ -94,6 +112,7 @@ impl Overview {
         rows.set_selection_mode(gtk::SelectionMode::None);
         rows.add_css_class("boxed-list");
         widget.append(&rows);
+        let (cat_rows, else_size, free_size) = build_rows(&rows);
 
         widget.append(&label(&tr("Hidden in System"), &["section-title"]));
         widget.append(&ui::wrap_label(&tr("Space the system keeps for itself. Removing these needs an administrator, and they are removed for good."), &["callout"]));
@@ -153,18 +172,42 @@ impl Overview {
             });
         }
 
+        let refresh = ui::Refresh::new(&outer);
         let me = Rc::new(Overview {
             widget: outer,
             bar,
             figures,
-            rows,
+            cat_rows,
+            else_size,
+            free_size,
             hidden,
             clean_btn,
             scan_btn,
             status,
             history_row,
             segments,
+            refresh,
+            hidden_shown: Cell::new(None),
+            history_stale: Cell::new(true),
         });
+        {
+            let m = Rc::downgrade(&me);
+            me.refresh.set_run(move || {
+                if let Some(m) = m.upgrade() {
+                    m.rebuild();
+                }
+            });
+        }
+        {
+            // A clean from the command line shows up when the page is next opened.
+            let m = Rc::downgrade(&me);
+            me.widget.connect_map(move |_| {
+                if let Some(m) = m.upgrade() {
+                    m.history_stale.set(true);
+                    m.refresh.request();
+                }
+            });
+        }
         me.scan_btn.connect_clicked(|_| state().scan_everything());
         {
             let m = Rc::downgrade(&me);
@@ -179,11 +222,14 @@ impl Overview {
             state().subscribe(move |e| {
                 if let Some(m) = m.upgrade() {
                     match e {
+                        Event::Cleaned(_) => {
+                            m.history_stale.set(true);
+                            m.refresh.request();
+                        }
                         Event::ScanStarted(_)
                         | Event::ScanFinished(_)
                         | Event::QueueChanged
-                        | Event::Cleaned(_)
-                        | Event::SettingsChanged => m.rebuild(),
+                        | Event::SettingsChanged => m.refresh.request(),
                         Event::ScanProgress(_) | Event::Navigate(_) => {}
                     }
                 }
@@ -193,7 +239,7 @@ impl Overview {
         me
     }
 
-    pub fn rebuild(&self) {
+    fn update(&self) {
         let st = state();
         let (total, avail, used) = volume_capacity(&st.env.home).unwrap_or((0, 0, 0));
         self.figures.set_text(&fill(
@@ -228,23 +274,16 @@ impl Overview {
         *self.segments.borrow_mut() = segs;
         self.bar.queue_draw();
 
-        clear_list(&self.rows);
-        for (cat, key, _) in SEGMENTS {
+        for r in &self.cat_rows {
+            let cat = r.cat;
             let size = st.total(cat);
-            let row = adw::ActionRow::new();
-            row.set_title(&cat.title());
-            let dot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-            dot.add_css_class("legend-dot");
-            dot.add_css_class(&format!("dot-{key}"));
-            dot.set_valign(gtk::Align::Center);
-            row.add_prefix(&dot);
             let scanning = st.is_scanning(cat);
             let sub = if scanning {
                 tr("Scanning…")
             } else if st.queued().contains(&cat) {
                 tr("Waiting to scan")
             } else if let Some(t) = st.scanned_at.borrow().get(&cat) {
-                let n = st.items(cat).len() as u64;
+                let n = st.with_items(cat, |v| v.len()) as u64;
                 format!(
                     "{} · {}",
                     trn("{n} item", "{n} items", n),
@@ -253,58 +292,17 @@ impl Overview {
             } else {
                 tr("Not scanned yet")
             };
-            row.set_subtitle(&sub);
-            if scanning {
-                row.add_suffix(&adw::Spinner::new());
-            }
-            row.add_suffix(&label(&format_size(size), &["row-title", "numbers"]));
+            r.row.set_subtitle(&sub);
+            r.spinner.set_visible(scanning);
+            r.size.set_text(&format_size(size));
+            r.percent.set_visible(total > 0);
             if total > 0 {
-                row.add_suffix(&label(
-                    &format!("{:.1}%", size as f64 * 100.0 / total as f64),
-                    &["metadata"],
-                ));
+                r.percent
+                    .set_text(&format!("{:.1}%", size as f64 * 100.0 / total as f64));
             }
-            row.set_activatable(true);
-            row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
-            let page = match cat {
-                Category::AppCaches => "caches",
-                Category::DevTools => "dev",
-                Category::LargeFiles => "large",
-                Category::Apps | Category::Leftovers | Category::CliTools => "uninstaller",
-                Category::System => "overview",
-            };
-            let leftovers = cat == Category::Leftovers;
-            row.connect_activated(move |_| {
-                state().emit(Event::Navigate(if leftovers {
-                    "uninstaller:leftovers".into()
-                } else {
-                    page.into()
-                }));
-            });
-            self.rows.append(&row);
         }
-        let row = adw::ActionRow::new();
-        row.set_title(&tr("Everything else"));
-        row.set_subtitle(&tr("What the rest holds, and what you can do about it"));
-        let dot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        dot.add_css_class("legend-dot");
-        dot.add_css_class("dot-else");
-        dot.set_valign(gtk::Align::Center);
-        row.add_prefix(&dot);
-        row.add_suffix(&label(&format_size(rest), &["row-title", "numbers"]));
-        row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
-        row.set_activatable(true);
-        row.connect_activated(|_| state().emit(Event::Navigate("everything".into())));
-        self.rows.append(&row);
-        let free = adw::ActionRow::new();
-        free.set_title(&tr("Free"));
-        let dot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        dot.add_css_class("legend-dot");
-        dot.add_css_class("dot-free");
-        dot.set_valign(gtk::Align::Center);
-        free.add_prefix(&dot);
-        free.add_suffix(&label(&format_size(avail), &["row-title", "numbers"]));
-        self.rows.append(&free);
+        self.else_size.set_text(&format_size(rest));
+        self.free_size.set_text(&format_size(avail));
 
         let safe: u64 = st.safe_items().iter().map(|i| i.size).sum();
         self.clean_btn.set_label(&if safe > 0 {
@@ -332,18 +330,34 @@ impl Overview {
         });
 
         self.rebuild_hidden();
-        self.rebuild_history();
+        if self.history_stale.replace(false) {
+            self.rebuild_history();
+        }
+    }
+
+    pub fn rebuild(&self) {
+        self.refresh.clear();
+        self.update();
     }
 
     fn rebuild_hidden(&self) {
         let st = state();
+        let junk: Vec<Item> = st.with_items(Category::AppCaches, |v| {
+            v.iter().filter(|i| i.is_permanent()).cloned().collect()
+        });
+        let system: Vec<Item> = st.items(Category::System);
+        let scanned = st.scanned_at.borrow().contains_key(&Category::AppCaches);
+        let mut key = std::collections::hash_map::DefaultHasher::new();
+        scanned.hash(&mut key);
+        for it in junk.iter().chain(system.iter()) {
+            ui::fingerprint(it).hash(&mut key);
+        }
+        let key = key.finish();
+        if self.hidden_shown.replace(Some(key)) == Some(key) {
+            return;
+        }
         clear_list(&self.hidden);
         let mut any = false;
-        let junk: Vec<Item> = st
-            .items(Category::AppCaches)
-            .into_iter()
-            .filter(|i| i.is_permanent())
-            .collect();
         for it in junk {
             any = true;
             let row = adw::ActionRow::new();
@@ -366,7 +380,7 @@ impl Overview {
             row.add_suffix(&ui::info_button(&it));
             self.hidden.append(&row);
         }
-        for it in st.items(Category::System) {
+        for it in system {
             any = true;
             let row = adw::ActionRow::new();
             row.set_title(&it.name);
@@ -382,13 +396,11 @@ impl Overview {
         }
         if !any {
             let row = adw::ActionRow::new();
-            row.set_title(
-                &if st.scanned_at.borrow().contains_key(&Category::AppCaches) {
-                    tr("Nothing here needs attention.")
-                } else {
-                    tr("Scan to see what the system keeps.")
-                },
-            );
+            row.set_title(&if scanned {
+                tr("Nothing here needs attention.")
+            } else {
+                tr("Scan to see what the system keeps.")
+            });
             self.hidden.append(&row);
         }
     }
@@ -421,6 +433,77 @@ impl Overview {
             self.history_row.append(&lb);
         }
     }
+}
+
+/// The category rows, "Everything else" and "Free": built once, updated in place.
+fn build_rows(rows: &gtk::ListBox) -> (Vec<CatRow>, gtk::Label, gtk::Label) {
+    let mut cat_rows = vec![];
+    for (cat, key, _) in SEGMENTS {
+        let row = adw::ActionRow::new();
+        row.set_title(&cat.title());
+        let dot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        dot.add_css_class("legend-dot");
+        dot.add_css_class(&format!("dot-{key}"));
+        dot.set_valign(gtk::Align::Center);
+        row.add_prefix(&dot);
+        let spinner = adw::Spinner::new();
+        spinner.set_visible(false);
+        row.add_suffix(&spinner);
+        let size = label("", &["row-title", "numbers"]);
+        row.add_suffix(&size);
+        let percent = label("", &["metadata"]);
+        row.add_suffix(&percent);
+        row.set_activatable(true);
+        row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
+        let page = match cat {
+            Category::AppCaches => "caches",
+            Category::DevTools => "dev",
+            Category::LargeFiles => "large",
+            Category::Apps | Category::Leftovers | Category::CliTools => "uninstaller",
+            Category::System => "overview",
+        };
+        let leftovers = cat == Category::Leftovers;
+        row.connect_activated(move |_| {
+            state().emit(Event::Navigate(if leftovers {
+                "uninstaller:leftovers".into()
+            } else {
+                page.into()
+            }));
+        });
+        rows.append(&row);
+        cat_rows.push(CatRow {
+            cat,
+            row,
+            spinner,
+            size,
+            percent,
+        });
+    }
+    let row = adw::ActionRow::new();
+    row.set_title(&tr("Everything else"));
+    row.set_subtitle(&tr("What the rest holds, and what you can do about it"));
+    let dot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    dot.add_css_class("legend-dot");
+    dot.add_css_class("dot-else");
+    dot.set_valign(gtk::Align::Center);
+    row.add_prefix(&dot);
+    let else_size = label("", &["row-title", "numbers"]);
+    row.add_suffix(&else_size);
+    row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
+    row.set_activatable(true);
+    row.connect_activated(|_| state().emit(Event::Navigate("everything".into())));
+    rows.append(&row);
+    let free = adw::ActionRow::new();
+    free.set_title(&tr("Free"));
+    let dot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    dot.add_css_class("legend-dot");
+    dot.add_css_class("dot-free");
+    dot.set_valign(gtk::Align::Center);
+    free.add_prefix(&dot);
+    let free_size = label("", &["row-title", "numbers"]);
+    free.add_suffix(&free_size);
+    rows.append(&free);
+    (cat_rows, else_size, free_size)
 }
 
 fn clear_list(l: &gtk::ListBox) {

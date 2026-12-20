@@ -10,10 +10,29 @@ use purge_core::i18n::{fill, tr, trn};
 use purge_core::model::{Category, Item};
 use purge_core::scan::apps::{self, App, Source};
 use purge_core::store::Trigger;
-use std::cell::RefCell;
-use std::collections::HashSet;
+use std::cell::{Cell, RefCell};
+use std::collections::{HashMap, HashSet};
+use std::hash::{Hash, Hasher};
 use std::path::Path;
 use std::rc::Rc;
+
+/// An app tile, kept while the app looks the same.
+struct Tile {
+    child: gtk::FlowBoxChild,
+    check: gtk::CheckButton,
+    ids: Vec<String>,
+}
+
+/// What one tile shows.
+struct TileSpec {
+    key: u64,
+    ids: Vec<String>,
+    name: String,
+    size: u64,
+    icon: String,
+    detail: String,
+    note: Option<String>,
+}
 
 pub struct Uninstaller {
     pub widget: gtk::Box,
@@ -27,6 +46,10 @@ pub struct Uninstaller {
     pub leftovers: Rc<ScanPage>,
     pub tools: Rc<ScanPage>,
     stack: adw::ViewStack,
+    refresh: Rc<ui::Refresh>,
+    tiles: RefCell<HashMap<u64, Tile>>,
+    /// A hash of the tiles on screen, to skip rebuilding the same grid.
+    shown: Cell<Option<u64>>,
 }
 
 fn suite_of(it: &Item) -> Option<String> {
@@ -118,6 +141,8 @@ impl Uninstaller {
         );
         stack.set_vexpand(true);
         widget.append(&stack);
+        // The tiles only refresh while Installed Apps is on screen.
+        let refresh = ui::Refresh::new(&installed);
 
         let me = Rc::new(Uninstaller {
             widget,
@@ -131,7 +156,18 @@ impl Uninstaller {
             leftovers,
             tools,
             stack,
+            refresh,
+            tiles: RefCell::new(HashMap::new()),
+            shown: Cell::new(None),
         });
+        {
+            let m = Rc::downgrade(&me);
+            me.refresh.set_run(move || {
+                if let Some(m) = m.upgrade() {
+                    m.rebuild();
+                }
+            });
+        }
         {
             let m = Rc::downgrade(&me);
             me.search_entry.connect_search_changed(move |s| {
@@ -158,7 +194,10 @@ impl Uninstaller {
                 match e {
                     Event::ScanStarted(Category::Apps)
                     | Event::ScanProgress(Category::Apps)
-                    | Event::ScanFinished(Category::Apps) => m.rebuild(),
+                    | Event::ScanFinished(Category::Apps) => {
+                        m.update_summary();
+                        m.refresh.request();
+                    }
                     Event::ScanStarted(_)
                     | Event::ScanProgress(_)
                     | Event::ScanFinished(_)
@@ -172,7 +211,8 @@ impl Uninstaller {
                 }
             });
         }
-        me.rebuild();
+        me.update_summary();
+        me.refresh.request();
         me
     }
 
@@ -190,34 +230,37 @@ impl Uninstaller {
         }
     }
 
-    pub fn rebuild(self: &Rc<Self>) {
+    fn update_summary(&self) {
         let st = state();
-        let items = st.items(Category::Apps);
         let scanning = st.is_scanning(Category::Apps);
-        let total: u64 = items.iter().map(|i| i.size).sum();
-        self.summary.set_text(&if scanning && items.is_empty() {
+        let (n, total) = st.with_items(Category::Apps, |items| {
+            (items.len(), items.iter().map(|i| i.size).sum::<u64>())
+        });
+        self.summary.set_text(&if scanning && n == 0 {
             tr("Scanning…")
         } else {
             format!(
                 "{} · {}",
-                trn("{n} app", "{n} apps", items.len() as u64),
+                trn("{n} app", "{n} apps", n as u64),
                 format_size(total)
             )
         });
-        while let Some(c) = self.flow.first_child() {
-            self.flow.remove(&c);
-        }
+    }
+
+    /// The tiles to show, in order: one per app, or one per suite.
+    fn tile_specs(&self, items: &[Item]) -> Vec<TileSpec> {
         let q = self.search.borrow().clone();
         let mut shown_suites: HashSet<String> = HashSet::new();
-        let mut sorted = items.clone();
-        sorted.sort_by_key(|i| i.name.to_lowercase());
-        for it in sorted.iter().filter(|i| {
+        let mut sorted: Vec<&Item> = items.iter().collect();
+        sorted.sort_by_cached_key(|i| i.name.to_lowercase());
+        let mut out = vec![];
+        for it in sorted.into_iter().filter(|i| {
             q.is_empty()
                 || i.name.to_lowercase().contains(&q)
                 || i.detail.to_lowercase().contains(&q)
         }) {
             // Apps from one package source show as one tile.
-            let (ids, name, size, icon) = match suite_of(it) {
+            let (ids, name, size) = match suite_of(it) {
                 Some(s) => {
                     if !shown_suites.insert(s.clone()) {
                         continue;
@@ -234,105 +277,169 @@ impl Uninstaller {
                             &[("name", &s), ("n", &members.len().to_string())],
                         ),
                         size,
-                        it.icon.clone(),
                     )
                 }
-                None => (
-                    vec![it.id.clone()],
-                    it.name.clone(),
-                    it.size,
-                    it.icon.clone(),
-                ),
+                None => (vec![it.id.clone()], it.name.clone(), it.size),
             };
-            let tile = vbox(6);
-            tile.add_css_class("app-tile");
-            tile.set_size_request(150, 130);
-            let check = gtk::CheckButton::new();
-            check.set_halign(gtk::Align::End);
-            let picked = ids.iter().all(|i| self.selected.borrow().contains(i));
-            check.set_active(picked);
-            if picked {
-                tile.add_css_class("selected");
-            }
-            tile.append(&check);
-            let ic = ui::icon(&icon, 48);
-            ic.set_halign(gtk::Align::Center);
-            tile.append(&ic);
-            let n = label(&name, &["row-title"]);
-            n.set_xalign(0.5);
-            n.set_ellipsize(gtk::pango::EllipsizeMode::End);
-            n.set_max_width_chars(18);
-            tile.append(&n);
-            let s = label(
-                &format!("{} · {}", format_size(size), it.detail),
-                &["metadata"],
-            );
-            s.set_xalign(0.5);
-            s.set_ellipsize(gtk::pango::EllipsizeMode::End);
-            tile.append(&s);
-            if let Some(note) = &it.note {
-                tile.set_tooltip_text(Some(note));
-            }
-            {
-                let m = Rc::downgrade(self);
-                let tile2 = tile.clone();
-                check.connect_toggled(move |c| {
-                    if let Some(m) = m.upgrade() {
-                        {
-                            let mut sel = m.selected.borrow_mut();
-                            for i in &ids {
-                                if c.is_active() {
-                                    sel.insert(i.clone());
-                                } else {
-                                    sel.remove(i);
-                                }
-                            }
-                        }
-                        if c.is_active() {
-                            tile2.add_css_class("selected");
-                        } else {
-                            tile2.remove_css_class("selected");
-                        }
-                        m.update_selection();
-                    }
-                });
-            }
-            let click = gtk::GestureClick::new();
-            {
-                let c = check.clone();
-                click.connect_released(move |_, _, _, _| c.set_active(!c.is_active()));
-            }
-            tile.add_controller(click);
-            self.flow.append(&tile);
+            let mut key = std::collections::hash_map::DefaultHasher::new();
+            (&ids, &name, size, &it.icon, &it.detail, &it.note).hash(&mut key);
+            out.push(TileSpec {
+                key: key.finish(),
+                ids,
+                name,
+                size,
+                icon: it.icon.clone(),
+                detail: it.detail.clone(),
+                note: it.note.clone(),
+            });
         }
-        if items.is_empty() {
-            let l = label(
-                &if scanning {
-                    tr("Looking for apps…")
-                } else {
-                    tr("Press Scan to list your apps.")
-                },
-                &["callout"],
-            );
-            self.flow.append(&l);
+        out
+    }
+
+    pub fn rebuild(self: &Rc<Self>) {
+        self.refresh.clear();
+        self.update_summary();
+        let st = state();
+        let scanning = st.is_scanning(Category::Apps);
+        let (specs, empty) = st.with_items(Category::Apps, |items| {
+            (self.tile_specs(items), items.is_empty())
+        });
+        let mut key = std::collections::hash_map::DefaultHasher::new();
+        (empty, scanning && empty).hash(&mut key);
+        for s in &specs {
+            s.key.hash(&mut key);
+        }
+        let key = key.finish();
+        // Rebuild the grid only when the tiles on it changed.
+        if self.shown.replace(Some(key)) != Some(key) {
+            self.flow.remove_all();
+            let mut old = std::mem::take(&mut *self.tiles.borrow_mut());
+            let mut now = HashMap::new();
+            for spec in &specs {
+                let tile = old.remove(&spec.key).unwrap_or_else(|| self.new_tile(spec));
+                self.flow.append(&tile.child);
+                now.insert(spec.key, tile);
+            }
+            if empty {
+                let l = label(
+                    &if scanning {
+                        tr("Looking for apps…")
+                    } else {
+                        tr("Press Scan to list your apps.")
+                    },
+                    &["callout"],
+                );
+                self.flow.append(&l);
+            }
+            *self.tiles.borrow_mut() = now;
+        }
+        // Ticks follow the selection.
+        let ticks: Vec<(gtk::CheckButton, bool)> = {
+            let sel = self.selected.borrow();
+            self.tiles
+                .borrow()
+                .values()
+                .map(|t| (t.check.clone(), t.ids.iter().all(|i| sel.contains(i))))
+                .collect()
+        };
+        for (check, on) in ticks {
+            if check.is_active() != on {
+                check.set_active(on);
+            }
         }
         self.update_selection();
     }
 
+    fn new_tile(self: &Rc<Self>, spec: &TileSpec) -> Tile {
+        let tile = vbox(6);
+        tile.add_css_class("app-tile");
+        tile.set_size_request(150, 130);
+        let check = gtk::CheckButton::new();
+        check.set_halign(gtk::Align::End);
+        let picked = spec.ids.iter().all(|i| self.selected.borrow().contains(i));
+        check.set_active(picked);
+        if picked {
+            tile.add_css_class("selected");
+        }
+        tile.append(&check);
+        let ic = ui::icon(&spec.icon, 48);
+        ic.set_halign(gtk::Align::Center);
+        tile.append(&ic);
+        let n = label(&spec.name, &["row-title"]);
+        n.set_xalign(0.5);
+        n.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        n.set_max_width_chars(18);
+        tile.append(&n);
+        let s = label(
+            &format!("{} · {}", format_size(spec.size), spec.detail),
+            &["metadata"],
+        );
+        s.set_xalign(0.5);
+        s.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        tile.append(&s);
+        if let Some(note) = &spec.note {
+            tile.set_tooltip_text(Some(note));
+        }
+        {
+            let m = Rc::downgrade(self);
+            let tile2 = tile.clone();
+            let ids = spec.ids.clone();
+            check.connect_toggled(move |c| {
+                if let Some(m) = m.upgrade() {
+                    {
+                        let mut sel = m.selected.borrow_mut();
+                        for i in &ids {
+                            if c.is_active() {
+                                sel.insert(i.clone());
+                            } else {
+                                sel.remove(i);
+                            }
+                        }
+                    }
+                    if c.is_active() {
+                        tile2.add_css_class("selected");
+                    } else {
+                        tile2.remove_css_class("selected");
+                    }
+                    m.update_selection();
+                }
+            });
+        }
+        let click = gtk::GestureClick::new();
+        {
+            let c = check.clone();
+            click.connect_released(move |_, _, _, _| c.set_active(!c.is_active()));
+        }
+        tile.add_controller(click);
+        let child = gtk::FlowBoxChild::new();
+        child.set_child(Some(&tile));
+        Tile {
+            child,
+            check,
+            ids: spec.ids.clone(),
+        }
+    }
+
     fn update_selection(&self) {
-        let items = state().items(Category::Apps);
-        let sel = self.selected.borrow();
-        let chosen: Vec<&Item> = items.iter().filter(|i| sel.contains(&i.id)).collect();
-        self.sel_label.set_text(&if chosen.is_empty() {
+        let (n, size) = {
+            let sel = self.selected.borrow();
+            state().with_items(Category::Apps, |items| {
+                items
+                    .iter()
+                    .filter(|i| sel.contains(&i.id))
+                    .fold((0u64, 0u64), |(n, s), i| (n + 1, s + i.size))
+            })
+        };
+        self.sel_label.set_text(&if n == 0 {
             tr("Select apps to uninstall")
         } else {
             format!(
                 "{} · {}",
-                trn("{n} app selected", "{n} apps selected", chosen.len() as u64),
-                format_size(chosen.iter().map(|i| i.size).sum())
+                trn("{n} app selected", "{n} apps selected", n),
+                format_size(size)
             )
         });
-        self.go.set_sensitive(!chosen.is_empty());
+        self.go.set_sensitive(n > 0);
     }
 }
 

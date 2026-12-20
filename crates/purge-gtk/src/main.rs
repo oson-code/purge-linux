@@ -137,44 +137,61 @@ fn register_font() {
     }
 }
 
+thread_local! {
+    /// Categories a due scheduled clean still waits for; empty when none is.
+    static SCHEDULED_WAIT: RefCell<Vec<Category>> = const { RefCell::new(Vec::new()) };
+    static SCHEDULED_HOOKED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// A scheduled clean that is due runs now that Purge is open: scan App Caches
-/// and Dev Tools, then move the Safe to Clean items to the Trash.
+/// and Dev Tools, then move the Safe to Clean items to the Trash. Opening
+/// the window again while it waits doesn't start a second one.
 fn run_scheduled_clean_if_due() {
     let st = state();
     if !purge_core::schedule::is_due(&st.settings.borrow(), purge_core::fsutil::now()) {
         return;
     }
-    let pending = Rc::new(RefCell::new(vec![Category::AppCaches, Category::DevTools]));
-    let done = Rc::new(std::cell::Cell::new(false));
-    {
-        let pending = pending.clone();
-        st.subscribe(move |e| {
-            if done.get() {
+    if SCHEDULED_WAIT.with(|w| !w.borrow().is_empty()) {
+        return;
+    }
+    SCHEDULED_WAIT.with(|w| *w.borrow_mut() = vec![Category::AppCaches, Category::DevTools]);
+    // One listener for the app's lifetime.
+    if !SCHEDULED_HOOKED.with(|h| h.replace(true)) {
+        st.subscribe(|e| {
+            let Event::ScanFinished(c) = e else {
                 return;
-            }
-            if let Event::ScanFinished(c) = e {
-                pending.borrow_mut().retain(|x| x != c);
-                if pending.borrow().is_empty() {
-                    done.set(true);
-                    let st = state();
-                    let items = st.safe_items();
-                    st.update_settings(|s| s.last_auto_clean = Some(purge_core::fsutil::now()));
-                    let _ = purge_core::schedule::sync_timer(&st.env, &st.settings.borrow());
-                    if items.is_empty() {
-                        return;
-                    }
-                    ui::run_clean(items, Trigger::Scheduled, |r| {
-                        ui::toast(&fill(
-                            &tr("Scheduled clean: {size} moved to the Trash."),
-                            &[("size", &purge_core::fsutil::format_size(r.freed()))],
-                        ));
-                    });
+            };
+            let all_scanned = SCHEDULED_WAIT.with(|w| {
+                let mut w = w.borrow_mut();
+                if w.is_empty() {
+                    return false;
                 }
+                w.retain(|x| x != c);
+                w.is_empty()
+            });
+            if all_scanned {
+                scheduled_clean_now();
             }
         });
     }
     st.scan(Category::AppCaches);
     st.scan(Category::DevTools);
+}
+
+fn scheduled_clean_now() {
+    let st = state();
+    let items = st.safe_items();
+    st.update_settings(|s| s.last_auto_clean = Some(purge_core::fsutil::now()));
+    let _ = purge_core::schedule::sync_timer(&st.env, &st.settings.borrow());
+    if items.is_empty() {
+        return;
+    }
+    ui::run_clean(items, Trigger::Scheduled, |r| {
+        ui::toast(&fill(
+            &tr("Scheduled clean: {size} moved to the Trash."),
+            &[("size", &purge_core::fsutil::format_size(r.freed()))],
+        ));
+    });
 }
 
 fn maybe_check_updates() {
@@ -196,6 +213,7 @@ fn build(app: &adw::Application, show: bool) {
     }
     load_css();
     apply_appearance();
+    ui::preload_icons();
     let w = window::Window::new(app);
     WINDOW.with(|x| *x.borrow_mut() = Some(w.clone()));
     tray::init();
@@ -254,6 +272,11 @@ fn screenshots(dir: std::path::PathBuf) {
 fn main() -> glib::ExitCode {
     purge_core::i18n::init(&purge_core::i18n::default_locale_dir());
     register_font();
+    // The scanners' parallel walks share rayon's pool; it runs below the
+    // window's priority so drawing never waits behind a scan.
+    let _ = rayon::ThreadPoolBuilder::new()
+        .start_handler(|_| state::lower_priority())
+        .build_global();
     let app = adw::Application::builder()
         .application_id(purge_core::integration::APP_ID)
         .flags(gio::ApplicationFlags::HANDLES_COMMAND_LINE)
@@ -271,6 +294,7 @@ fn main() -> glib::ExitCode {
             let env = st.env.clone();
             let extra = st.settings.borrow().app_folders.clone();
             std::thread::spawn(move || {
+                state::lower_priority();
                 purge_core::scan::apps::discover(&env, &extra);
             });
         }

@@ -14,6 +14,7 @@ purge-core.workspace = true
 serde_json.workspace = true
 libc.workspace = true
 chrono.workspace = true
+rayon.workspace = true
 gtk = { package = "gtk4", version = "0.11", features = ["v4_18"] }
 adw = { package = "libadwaita", version = "0.9", features = ["v1_8", "gtk_v4_18"] }
 async-channel = "2"

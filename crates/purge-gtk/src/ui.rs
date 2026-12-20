@@ -10,7 +10,7 @@ use purge_core::model::Item;
 use purge_core::store::{Outcome, Trigger};
 use purge_core::SafetyLevel;
 use std::cell::RefCell;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 include!(concat!(env!("OUT_DIR"), "/brands.rs"));
@@ -18,6 +18,83 @@ include!(concat!(env!("OUT_DIR"), "/brands.rs"));
 thread_local! {
     static WINDOW: RefCell<Option<adw::ApplicationWindow>> = const { RefCell::new(None) };
     static TOASTS: RefCell<Option<adw::ToastOverlay>> = const { RefCell::new(None) };
+    /// Decoded icons by "brand:<slug>" or file path; None when it can't load.
+    /// Decoding an SVG costs milliseconds, so each one is decoded once.
+    static TEXTURES: RefCell<HashMap<String, Option<gdk::Texture>>> = RefCell::new(HashMap::new());
+    /// Images waiting for an icon file a worker is still loading.
+    static WAITING: RefCell<HashMap<String, Vec<glib::WeakRef<gtk::Image>>>> = RefCell::new(HashMap::new());
+}
+
+fn decode_brand(slug: &str) -> Option<gdk::Texture> {
+    let (_, bytes) = BRANDS.iter().find(|(s, _)| *s == slug)?;
+    gdk::Texture::from_bytes(&glib::Bytes::from_static(bytes)).ok()
+}
+
+fn cached_texture(key: &str) -> Option<Option<gdk::Texture>> {
+    TEXTURES.with(|t| t.borrow().get(key).cloned())
+}
+
+/// Decode every brand logo on a worker at startup, so no row has to.
+pub fn preload_icons() {
+    crate::state::spawn_bg(
+        || {
+            BRANDS
+                .iter()
+                .map(|(slug, _)| (format!("brand:{slug}"), decode_brand(slug)))
+                .collect::<Vec<_>>()
+        },
+        |decoded| {
+            TEXTURES.with(|t| {
+                let mut t = t.borrow_mut();
+                for (key, tex) in decoded {
+                    t.entry(key).or_insert(tex);
+                }
+            })
+        },
+    );
+}
+
+fn brand_texture(slug: &str) -> Option<gdk::Texture> {
+    let key = format!("brand:{slug}");
+    if let Some(tex) = cached_texture(&key) {
+        return tex;
+    }
+    let tex = decode_brand(slug);
+    TEXTURES.with(|t| t.borrow_mut().insert(key, tex.clone()));
+    tex
+}
+
+/// Show an icon file in `img`, loading it on a worker the first time.
+fn set_file_icon(img: &gtk::Image, path: &str) {
+    match cached_texture(path) {
+        Some(Some(tex)) => return img.set_paintable(Some(&tex)),
+        Some(None) => return img.set_icon_name(Some("application-x-executable-symbolic")),
+        None => {}
+    }
+    let first = WAITING.with(|w| {
+        let mut w = w.borrow_mut();
+        let waiting = w.entry(path.to_string()).or_default();
+        waiting.push(img.downgrade());
+        waiting.len() == 1
+    });
+    if !first {
+        return;
+    }
+    let key = path.to_string();
+    let file = path.to_string();
+    crate::state::spawn_bg(
+        move || gdk::Texture::from_filename(&file).ok(),
+        move |tex| {
+            TEXTURES.with(|t| t.borrow_mut().insert(key.clone(), tex.clone()));
+            let waiting = WAITING.with(|w| w.borrow_mut().remove(&key).unwrap_or_default());
+            for img in waiting.iter().filter_map(|w| w.upgrade()) {
+                match &tex {
+                    Some(tex) => img.set_paintable(Some(tex)),
+                    None => img.set_icon_name(Some("application-x-executable-symbolic")),
+                }
+            }
+        },
+    );
 }
 
 pub fn set_window(w: &adw::ApplicationWindow, t: &adw::ToastOverlay) {
@@ -81,11 +158,7 @@ pub fn icon(name: &str, size: i32) -> gtk::Widget {
     tile.set_hexpand(false);
     tile.set_vexpand(false);
     let img = if let Some(slug) = name.strip_prefix("brand:") {
-        match BRANDS
-            .iter()
-            .find(|(s, _)| *s == slug)
-            .and_then(|(_, b)| gdk::Texture::from_bytes(&glib::Bytes::from_static(b)).ok())
-        {
+        match brand_texture(slug) {
             Some(tex) => {
                 tile.add_css_class("brand-tile");
                 let i = gtk::Image::from_paintable(Some(&tex));
@@ -97,7 +170,8 @@ pub fn icon(name: &str, size: i32) -> gtk::Widget {
     } else if let Some(app) = name.strip_prefix("app:") {
         let theme = gtk::IconTheme::for_display(&gdk::Display::default().expect("display"));
         if std::path::Path::new(app).is_absolute() {
-            let i = gtk::Image::from_file(app);
+            let i = gtk::Image::new();
+            set_file_icon(&i, app);
             i.set_pixel_size(size);
             tile.remove_css_class("icon-tile");
             i
@@ -164,12 +238,28 @@ pub fn open_uri(uri: &str) {
 
 /// The explanation popover behind a row's info button.
 pub fn info_button(item: &Item) -> gtk::MenuButton {
+    shared_info_button(Rc::new(RefCell::new(item.clone())))
+}
+
+/// `info_button` for a row whose item can be updated in place.
+fn shared_info_button(item: Rc<RefCell<Item>>) -> gtk::MenuButton {
     let b = gtk::MenuButton::new();
     b.set_icon_name("help-about-symbolic");
     b.add_css_class("flat");
     b.add_css_class("circular");
     b.set_valign(gtk::Align::Center);
     b.set_tooltip_text(Some(&tr("What is this?")));
+    // Built on first open: most rows never show it, and a list of hundreds
+    // would otherwise build hundreds of popovers up front.
+    b.set_create_popup_func(move |b| {
+        if b.popover().is_none() {
+            b.set_popover(Some(&info_popover(&item.borrow())));
+        }
+    });
+    b
+}
+
+fn info_popover(item: &Item) -> gtk::Popover {
     let pop = gtk::Popover::new();
     let bx = vbox(8);
     bx.set_margin_top(12);
@@ -209,18 +299,22 @@ pub fn info_button(item: &Item) -> gtk::MenuButton {
         }
     }
     pop.set_child(Some(&bx));
-    b.set_popover(Some(&pop));
-    b
+    pop
 }
 
-/// The right-click menu of a row.
-pub fn attach_context_menu(widget: &impl IsA<gtk::Widget>, item: &Item, allow_exclude: bool) {
+/// The right-click menu of a row. It reads `item` when it opens, so it
+/// always acts on what the row shows now.
+fn attach_context_menu(
+    widget: &impl IsA<gtk::Widget>,
+    item: Rc<RefCell<Item>>,
+    allow_exclude: bool,
+) {
     let gesture = gtk::GestureClick::new();
     gesture.set_button(3);
-    let item = item.clone();
     let w = widget.as_ref().clone();
     gesture.connect_pressed(move |g, _, x, y| {
         g.set_state(gtk::EventSequenceState::Claimed);
+        let item = item.borrow().clone();
         let pop = gtk::Popover::new();
         pop.set_has_arrow(false);
         let bx = vbox(0);
@@ -290,9 +384,11 @@ pub fn item_row(
     allow_exclude: bool,
     on_toggle: impl Fn(bool) + 'static,
 ) -> adw::ActionRow {
-    let row = adw::ActionRow::new();
-    row.set_use_markup(false);
-    row.set_title(&item.name);
+    ItemRow::new(item, checked, allow_exclude, on_toggle).row
+}
+
+/// The second line of an item's row.
+fn row_subtitle(item: &Item) -> String {
     let mut sub = item.detail.clone();
     if let Some(m) = item.modified {
         if item.category == purge_core::Category::LargeFiles
@@ -304,49 +400,87 @@ pub fn item_row(
             );
         }
     }
-    row.set_subtitle(&sub);
-    row.set_subtitle_lines(1);
-    row.set_title_lines(1);
-    let check = gtk::CheckButton::new();
-    check.set_active(checked);
-    check.set_sensitive(item.selectable);
-    check.set_valign(gtk::Align::Center);
-    check.connect_toggled(move |c| on_toggle(c.is_active()));
-    // add_prefix packs at the start, so the icon goes in first and the box lands left of it.
-    let ic = icon(&item.icon, 28);
-    row.add_prefix(&ic);
-    row.add_prefix(&check);
-    row.set_activatable_widget(Some(&check));
-    for l in item
-        .labels
-        .iter()
-        .filter(|l| !l.contains(':') && item.category != purge_core::Category::DevTools)
-    {
-        row.add_suffix(&tag(l, "tag-label"));
-    }
-    if item.dup_group.is_some() {
-        row.add_suffix(&tag(
-            &if item.dup_keeper {
-                tr("Keep")
-            } else {
-                tr("Duplicate")
-            },
-            "tag-label",
-        ));
-    }
-    if let Some(n) = &item.note {
-        if !item.selectable {
-            row.add_suffix(&tag(n, "tag-danger"));
+    sub
+}
+
+/// An item's list row, kept by lists so a new scan of the same item can
+/// reuse it instead of building it again.
+pub struct ItemRow {
+    pub row: adw::ActionRow,
+    pub check: gtk::CheckButton,
+    size: gtk::Label,
+    item: Rc<RefCell<Item>>,
+}
+
+impl ItemRow {
+    pub fn new(
+        item: &Item,
+        checked: bool,
+        allow_exclude: bool,
+        on_toggle: impl Fn(bool) + 'static,
+    ) -> ItemRow {
+        let row = adw::ActionRow::new();
+        row.set_use_markup(false);
+        row.set_title(&item.name);
+        row.set_subtitle(&row_subtitle(item));
+        row.set_subtitle_lines(1);
+        row.set_title_lines(1);
+        let check = gtk::CheckButton::new();
+        check.set_active(checked);
+        check.set_sensitive(item.selectable);
+        check.set_valign(gtk::Align::Center);
+        check.connect_toggled(move |c| on_toggle(c.is_active()));
+        // add_prefix packs at the start, so the icon goes in first and the box lands left of it.
+        let ic = icon(&item.icon, 28);
+        row.add_prefix(&ic);
+        row.add_prefix(&check);
+        row.set_activatable_widget(Some(&check));
+        for l in item
+            .labels
+            .iter()
+            .filter(|l| !l.contains(':') && item.category != purge_core::Category::DevTools)
+        {
+            row.add_suffix(&tag(l, "tag-label"));
+        }
+        if item.dup_group.is_some() {
+            row.add_suffix(&tag(
+                &if item.dup_keeper {
+                    tr("Keep")
+                } else {
+                    tr("Duplicate")
+                },
+                "tag-label",
+            ));
+        }
+        if let Some(n) = &item.note {
+            if !item.selectable {
+                row.add_suffix(&tag(n, "tag-danger"));
+            }
+        }
+        if item.is_permanent() {
+            row.add_suffix(&tag(&tr("Removed for good"), "tag-danger"));
+        }
+        row.add_suffix(&safety_tag(item.safety));
+        let size = size_label(item.size);
+        row.add_suffix(&size);
+        let shared = Rc::new(RefCell::new(item.clone()));
+        row.add_suffix(&shared_info_button(shared.clone()));
+        attach_context_menu(&row, shared.clone(), allow_exclude);
+        ItemRow {
+            row,
+            check,
+            size,
+            item: shared,
         }
     }
-    if item.is_permanent() {
-        row.add_suffix(&tag(&tr("Removed for good"), "tag-danger"));
+
+    /// Show `item`: a newer scan of this row's item with the same
+    /// `layout_fingerprint`, so only its size and dates can differ.
+    pub fn update(&self, item: &Item) {
+        self.size.set_text(&format_size(item.size));
+        self.row.set_subtitle(&row_subtitle(item));
+        *self.item.borrow_mut() = item.clone();
     }
-    row.add_suffix(&safety_tag(item.safety));
-    row.add_suffix(&size_label(item.size));
-    row.add_suffix(&info_button(item));
-    attach_context_menu(&row, item, allow_exclude);
-    row
 }
 
 // ---- review sheet, progress, result ----
@@ -480,21 +614,11 @@ pub fn review(
                 .filter(|i| sel.contains(&i.id))
                 .cloned()
                 .collect();
-            // A duplicate set never loses every copy: when all are ticked, the
-            // suggested keeper (or the last copy) stays.
-            let groups: HashSet<u64> = chosen.iter().filter_map(|i| i.dup_group).collect();
-            for g in groups {
-                let total = items_rc.iter().filter(|i| i.dup_group == Some(g)).count();
-                let picked: Vec<&Item> = chosen.iter().filter(|i| i.dup_group == Some(g)).collect();
-                if picked.len() == total {
-                    let keep = picked
-                        .iter()
-                        .find(|i| i.dup_keeper)
-                        .or(picked.last())
-                        .map(|i| i.id.clone());
-                    chosen.retain(|i| Some(&i.id) != keep.as_ref());
-                }
-            }
+            // A duplicate set never loses every copy: unless a copy that isn't
+            // ticked is still on disk as scanned, the suggested keeper (or the
+            // last copy) stays. Only this sheet's items count: they come from
+            // one scan, so their set numbers agree.
+            purge_core::scan::large::keep_one_copy(&mut chosen, &items_rc);
             d.close();
             if chosen.is_empty() {
                 return;
@@ -512,6 +636,12 @@ pub fn run_clean(
     trigger: Trigger,
     after: impl Fn(purge_core::delete::Report) + 'static,
 ) {
+    // One clean at a time: the tray, the search provider and a scheduled
+    // clean can all ask while one runs.
+    if state().cleaning.get() {
+        toast(&tr("Purge is already cleaning. Try again when it's done."));
+        return;
+    }
     let Some(win) = window() else { return };
     let dialog = adw::Dialog::new();
     dialog.set_can_close(false);
@@ -674,6 +804,104 @@ pub fn confirm(
         }
     });
     d.present(Some(&win));
+}
+
+/// Refreshes a view at most once per frame, however many events ask for it,
+/// and not at all while the view is off screen: a hidden view catches up
+/// when it is shown. Scans send several events a second, and rebuilding
+/// widgets for each one, on every page, is what made the window stutter.
+pub struct Refresh {
+    widget: gtk::Widget,
+    dirty: std::cell::Cell<bool>,
+    queued: std::cell::Cell<bool>,
+    run: RefCell<Option<Box<dyn Fn()>>>,
+}
+
+impl Refresh {
+    pub fn new(widget: &impl IsA<gtk::Widget>) -> Rc<Refresh> {
+        let r = Rc::new(Refresh {
+            widget: widget.as_ref().clone(),
+            dirty: std::cell::Cell::new(false),
+            queued: std::cell::Cell::new(false),
+            run: RefCell::new(None),
+        });
+        let weak = Rc::downgrade(&r);
+        widget.as_ref().connect_map(move |_| {
+            if let Some(r) = weak.upgrade() {
+                if r.dirty.get() {
+                    r.run_now();
+                }
+            }
+        });
+        r
+    }
+
+    /// What a refresh does; set once, after the view exists.
+    pub fn set_run(&self, f: impl Fn() + 'static) {
+        *self.run.borrow_mut() = Some(Box::new(f));
+    }
+
+    /// Ask for a refresh before the next frame (or when next shown).
+    pub fn request(self: &Rc<Self>) {
+        self.dirty.set(true);
+        if self.queued.get() || !self.widget.is_mapped() {
+            return;
+        }
+        self.queued.set(true);
+        let weak = Rc::downgrade(self);
+        // HIGH_IDLE runs after pending input and before GTK lays out and
+        // draws the next frame, so the frame shows the new state.
+        glib::idle_add_local_full(glib::Priority::HIGH_IDLE, move || {
+            if let Some(r) = weak.upgrade() {
+                r.queued.set(false);
+                if r.dirty.get() && r.widget.is_mapped() {
+                    r.run_now();
+                }
+            }
+            glib::ControlFlow::Break
+        });
+    }
+
+    /// The view refreshed itself directly; nothing is pending any more.
+    pub fn clear(&self) {
+        self.dirty.set(false);
+    }
+
+    fn run_now(&self) {
+        self.dirty.set(false);
+        if let Some(f) = self.run.borrow().as_ref() {
+            f();
+        }
+    }
+}
+
+/// A hash of everything about an item but its size and dates: two scans of
+/// an item with the same one can share a row (see `ItemRow::update`).
+pub fn layout_fingerprint(item: &Item) -> u64 {
+    let mut it = item.clone();
+    it.size = 0;
+    it.modified = None;
+    it.accessed = None;
+    fingerprint(&it)
+}
+
+/// A hash of everything about an item, to tell whether a row built for it
+/// earlier still shows it exactly.
+pub fn fingerprint(item: &Item) -> u64 {
+    use std::hash::Hasher;
+    struct HashWriter<'a>(&'a mut std::collections::hash_map::DefaultHasher);
+    impl std::io::Write for HashWriter<'_> {
+        fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+            self.0.write(b);
+            Ok(b.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    let _ = serde_json::to_writer(HashWriter(&mut h), item);
+    h.finish()
 }
 
 pub fn clear(b: &gtk::Box) {

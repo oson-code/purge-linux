@@ -16,7 +16,7 @@ use gtk::{gdk, gio, glib};
 use purge_core::fsutil::format_size;
 use purge_core::i18n::tr;
 use purge_core::model::Category;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 #[allow(dead_code)]
@@ -27,6 +27,8 @@ pub struct Window {
     sidebar: gtk::ListBox,
     counts: Vec<(String, gtk::Label)>,
     trash: gtk::Label,
+    /// (measuring the Trash now, measure again when done)
+    trash_job: Rc<(Cell<bool>, Cell<bool>)>,
     pub caches: Rc<ScanPage>,
     pub dev: Rc<ScanPage>,
     pub large: Rc<ScanPage>,
@@ -47,6 +49,29 @@ const PAGES: [(&str, &str, &str); 7] = [
     ("settings", "Settings", "emblem-system-symbolic"),
     ("about", "About", "help-about-symbolic"),
 ];
+
+/// Measure the Trash on a worker: one walk at a time, and once more after
+/// it if something asked meanwhile, so the figure is never older than the ask.
+fn measure_trash(env: purge_core::Env, label: gtk::Label, job: Rc<(Cell<bool>, Cell<bool>)>) {
+    if job.0.replace(true) {
+        job.1.set(true);
+        return;
+    }
+    let env2 = env.clone();
+    crate::state::spawn_bg(
+        move || purge_core::trash::home_trash_size(&env2),
+        move |s| {
+            label.set_text(&purge_core::i18n::fill(
+                &tr("Trash: {size}"),
+                &[("size", &format_size(s))],
+            ));
+            job.0.set(false);
+            if job.1.replace(false) {
+                measure_trash(env, label, job);
+            }
+        },
+    );
+}
 
 impl Window {
     pub fn new(app: &adw::Application) -> Rc<Window> {
@@ -152,6 +177,7 @@ impl Window {
             sidebar,
             counts,
             trash,
+            trash_job: Rc::new((Cell::new(false), Cell::new(false))),
             caches,
             dev,
             large,
@@ -187,9 +213,8 @@ impl Window {
                 let Some(m) = m.upgrade() else { return };
                 match e {
                     Event::Navigate(to) => m.navigate(to),
-                    Event::ScanFinished(_) | Event::Cleaned(_) | Event::ScanProgress(_) => {
-                        m.refresh_counts()
-                    }
+                    Event::ScanProgress(_) => m.refresh_counts(false),
+                    Event::ScanFinished(_) | Event::Cleaned(_) => m.refresh_counts(true),
                     Event::ScanStarted(_) | Event::QueueChanged | Event::SettingsChanged => {}
                 }
             });
@@ -208,7 +233,7 @@ impl Window {
             });
         }
         me.select("overview");
-        me.refresh_counts();
+        me.refresh_counts(true);
         me
     }
 
@@ -245,7 +270,8 @@ impl Window {
             .unwrap_or_default()
     }
 
-    fn refresh_counts(&self) {
+    /// The sizes next to the tabs; with `trash`, measure the Trash again too.
+    fn refresh_counts(&self, trash: bool) {
         let st = state();
         for (name, l) in &self.counts {
             let size = match name.as_str() {
@@ -257,17 +283,9 @@ impl Window {
             };
             l.set_text(&size.filter(|s| *s > 0).map(format_size).unwrap_or_default());
         }
-        let env = st.env.clone();
-        let t = self.trash.clone();
-        crate::state::spawn_bg(
-            move || purge_core::trash::home_trash_size(&env),
-            move |s| {
-                t.set_text(&purge_core::i18n::fill(
-                    &tr("Trash: {size}"),
-                    &[("size", &format_size(s))],
-                ));
-            },
-        );
+        if trash {
+            measure_trash(st.env.clone(), self.trash.clone(), self.trash_job.clone());
+        }
     }
 
     fn install_actions(self: &Rc<Self>, app: &adw::Application) {

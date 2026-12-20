@@ -10,8 +10,12 @@ use purge_core::model::{Category, FileKind, Item};
 use purge_core::store::Trigger;
 use purge_core::SafetyLevel;
 use std::cell::{Cell, RefCell};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::hash::{Hash, Hasher};
 use std::rc::Rc;
+
+/// Rows not on screen kept for reuse, at most.
+const SPARE_ROWS: usize = 400;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Kind {
@@ -60,6 +64,24 @@ impl Kind {
     }
 }
 
+/// A row built for an item, kept while the item looks the same.
+struct CachedRow {
+    /// `ui::layout_fingerprint` of the item it was built for.
+    layout: u64,
+    /// `ui::fingerprint` of the item it shows now.
+    shows: u64,
+    row: ui::ItemRow,
+}
+
+/// One section of the list as it will be shown.
+struct Section {
+    title: String,
+    size: u64,
+    permanent: bool,
+    /// Indices of the rows it shows.
+    rows: Vec<usize>,
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum Sort {
     Size,
@@ -89,6 +111,15 @@ pub struct ScanPage {
     pub safety_group: Option<adw::ToggleGroup>,
     extra_btn: gtk::Button,
     building: Cell<bool>,
+    refresh: Rc<ui::Refresh>,
+    /// Rows by item id: what is on screen, plus some spares.
+    rows: RefCell<HashMap<String, CachedRow>>,
+    /// The list boxes on screen now.
+    boxes: RefCell<Vec<gtk::ListBox>>,
+    /// The size label of each section header on screen, in order.
+    headers: RefCell<Vec<gtk::Label>>,
+    /// A hash of what the list shows, to skip rebuilding the same list.
+    shown: Cell<Option<u64>>,
 }
 
 impl ScanPage {
@@ -216,6 +247,7 @@ impl ScanPage {
         );
         bar.append(&clean_btn);
         widget.append(&bar);
+        let refresh = ui::Refresh::new(&widget);
 
         let page = Rc::new(ScanPage {
             widget,
@@ -239,7 +271,20 @@ impl ScanPage {
             safety_group,
             extra_btn,
             building: Cell::new(false),
+            refresh,
+            rows: RefCell::new(HashMap::new()),
+            boxes: RefCell::new(vec![]),
+            headers: RefCell::new(vec![]),
+            shown: Cell::new(None),
         });
+        {
+            let p = Rc::downgrade(&page);
+            page.refresh.set_run(move || {
+                if let Some(p) = p.upgrade() {
+                    p.rebuild();
+                }
+            });
+        }
 
         if kind == Kind::Large {
             let mut group: Option<gtk::ToggleButton> = None;
@@ -410,7 +455,7 @@ impl ScanPage {
                     Event::ScanStarted(c) | Event::ScanProgress(c) | Event::ScanFinished(c)
                         if *c == cat =>
                     {
-                        p.rebuild()
+                        p.refresh.request()
                     }
                     Event::ScanStarted(_) | Event::ScanProgress(_) | Event::ScanFinished(_) => {}
                     Event::QueueChanged
@@ -420,7 +465,8 @@ impl ScanPage {
                 }
             });
         }
-        page.rebuild();
+        // Built when first shown.
+        page.refresh.request();
         page
     }
 
@@ -438,41 +484,47 @@ impl ScanPage {
         }
     }
 
-    fn visible_items(&self) -> Vec<Item> {
-        let mut items = state().items(self.kind.category());
-        if let Some(f) = self.filter.get() {
-            items.retain(|i| i.safety == f);
+    fn keeps(&self, i: &Item, q: &str) -> bool {
+        if self.filter.get().is_some_and(|f| i.safety != f) {
+            return false;
         }
-        let q = self.search.borrow().clone();
-        if !q.is_empty() {
-            items.retain(|i| {
-                i.name.to_lowercase().contains(&q)
-                    || i.detail.to_lowercase().contains(&q)
-                    || i.section.to_lowercase().contains(&q)
-            });
+        if !q.is_empty()
+            && !(i.name.to_lowercase().contains(q)
+                || i.detail.to_lowercase().contains(q)
+                || i.section.to_lowercase().contains(q))
+        {
+            return false;
         }
         if self.kind == Kind::Large {
-            let min = self.min_size.get();
-            items.retain(|i| i.size >= min);
-            if let Some(k) = self.chip.get() {
-                items.retain(|i| i.file_kind == Some(k));
-            }
-            if self.dup_only.get() {
-                items.retain(|i| i.dup_group.is_some());
+            if i.size < self.min_size.get()
+                || self.chip.get().is_some_and(|k| i.file_kind != Some(k))
+                || (self.dup_only.get() && i.dup_group.is_none())
+            {
+                return false;
             }
             let days = self.unused_days.get();
-            if days > 0 {
-                items.retain(|i| {
-                    i.accessed
-                        .or(i.modified)
-                        .is_some_and(|t| now() - t > days * 86400)
-                });
+            if days > 0
+                && !i
+                    .accessed
+                    .or(i.modified)
+                    .is_some_and(|t| now() - t > days * 86400)
+            {
+                return false;
             }
         }
+        true
+    }
+
+    fn visible_items(&self) -> Vec<Item> {
+        let q = self.search.borrow().clone();
+        // Copy only what passes the filters, not the whole category.
+        let mut items: Vec<Item> = state().with_items(self.kind.category(), |all| {
+            all.iter().filter(|i| self.keeps(i, &q)).cloned().collect()
+        });
         match self.sort.get() {
             Sort::Size => items.sort_by(|a, b| b.size.cmp(&a.size)),
             Sort::Date => items.sort_by_key(|a| a.modified.unwrap_or(0)),
-            Sort::Name => items.sort_by_key(|a| a.name.to_lowercase()),
+            Sort::Name => items.sort_by_cached_key(|a| a.name.to_lowercase()),
         }
         if self.dup_only.get() {
             items.sort_by(|a, b| {
@@ -485,24 +537,73 @@ impl ScanPage {
         items
     }
 
+    /// The sections to show and the rows in each, capped at `limit` rows.
+    fn plan(&self, items: &[Item]) -> Vec<Section> {
+        let group_by_section = self.kind != Kind::Large;
+        let mut titles: Vec<&str> = vec![];
+        if group_by_section {
+            for i in items {
+                if !titles.contains(&i.section.as_str()) {
+                    titles.push(&i.section);
+                }
+            }
+            titles.sort_by_key(|s| (Kind::section_rank(s), s.to_string()));
+        } else {
+            titles.push("");
+        }
+        let limit = self.limit.get();
+        let mut shown = 0;
+        let mut out = vec![];
+        for title in titles {
+            let in_section: Vec<usize> = (0..items.len())
+                .filter(|&i| !group_by_section || items[i].section == title)
+                .collect();
+            if in_section.is_empty() {
+                continue;
+            }
+            let take = in_section.len().min(limit.saturating_sub(shown));
+            shown += take;
+            out.push(Section {
+                title: if group_by_section {
+                    title.to_string()
+                } else {
+                    String::new()
+                },
+                size: in_section.iter().map(|&i| items[i].size).sum(),
+                permanent: in_section.iter().any(|&i| items[i].is_permanent()),
+                rows: in_section[..take].to_vec(),
+            });
+        }
+        out
+    }
+
     pub fn rebuild(self: &Rc<Self>) {
+        self.refresh.clear();
         self.building.set(true);
         let st = state();
         let cat = self.kind.category();
-        let all = st.items(cat);
         let scanning = st.is_scanning(cat);
-        let total: u64 = all.iter().map(|i| i.size).sum();
-        let safe: u64 = all
-            .iter()
-            .filter(|i| i.safety == SafetyLevel::Safe)
-            .map(|i| i.size)
-            .sum();
-        let mut sum = if all.is_empty() && !st.scanned_at.borrow().contains_key(&cat) && !scanning {
+        let scanned = st.scanned_at.borrow().contains_key(&cat);
+        let (count, total, safe) = st.with_items(cat, |all| {
+            // Selection only keeps ids still on the list.
+            let ids: HashSet<&str> = all.iter().map(|i| i.id.as_str()).collect();
+            self.selected
+                .borrow_mut()
+                .retain(|i| ids.contains(i.as_str()));
+            let total: u64 = all.iter().map(|i| i.size).sum();
+            let safe: u64 = all
+                .iter()
+                .filter(|i| i.safety == SafetyLevel::Safe)
+                .map(|i| i.size)
+                .sum();
+            (all.len(), total, safe)
+        });
+        let mut sum = if count == 0 && !scanned && !scanning {
             tr("Not scanned yet")
         } else {
             let mut s = format!(
                 "{} · {}",
-                trn("{n} item", "{n} items", all.len() as u64),
+                trn("{n} item", "{n} items", count as u64),
                 format_size(total)
             );
             if matches!(self.kind, Kind::Caches | Kind::Dev) {
@@ -530,12 +631,85 @@ impl ScanPage {
             tr("Scan")
         });
 
-        // Selection only keeps ids still on the list.
-        let ids: HashSet<String> = all.iter().map(|i| i.id.clone()).collect();
-        self.selected.borrow_mut().retain(|i| ids.contains(i));
-
-        clear(&self.list);
         let items = self.visible_items();
+        let plan = self.plan(&items);
+        let mut layouts: HashMap<usize, u64> = HashMap::new();
+        let mut key = std::collections::hash_map::DefaultHasher::new();
+        if items.is_empty() {
+            (0u8, scanning, scanned).hash(&mut key);
+        } else {
+            1u8.hash(&mut key);
+            for s in &plan {
+                (&s.title, s.permanent, s.rows.len()).hash(&mut key);
+                for &i in &s.rows {
+                    let fp = ui::layout_fingerprint(&items[i]);
+                    fp.hash(&mut key);
+                    layouts.insert(i, fp);
+                }
+            }
+            items.len().saturating_sub(self.limit.get()).hash(&mut key);
+        }
+        let key = key.finish();
+        // Rebuild only when the rows or their order changed. A scan starting,
+        // or finding the same things again, leaves the widgets alone.
+        if self.shown.get() != Some(key) {
+            self.build_list(&items, &plan, &layouts, scanning, scanned);
+            self.shown.set(Some(key));
+        }
+        // Sizes and dates change from scan to scan: update them in place.
+        let titled = plan.iter().filter(|s| !s.title.is_empty());
+        for (s, l) in titled.zip(self.headers.borrow().iter()) {
+            l.set_text(&format_size(s.size));
+        }
+        {
+            let mut rows = self.rows.borrow_mut();
+            for &i in plan.iter().flat_map(|s| &s.rows) {
+                if let Some(r) = rows.get_mut(&items[i].id) {
+                    let fp = ui::fingerprint(&items[i]);
+                    if r.shows != fp {
+                        r.row.update(&items[i]);
+                        r.shows = fp;
+                    }
+                }
+            }
+        }
+        // Ticks follow the selection; `building` keeps them from echoing back.
+        let ticks: Vec<(gtk::CheckButton, bool)> = {
+            let sel = self.selected.borrow();
+            self.rows
+                .borrow()
+                .iter()
+                .map(|(id, r)| (r.row.check.clone(), sel.contains(id)))
+                .collect()
+        };
+        for (check, on) in ticks {
+            if check.is_active() != on {
+                check.set_active(on);
+            }
+        }
+        self.extra_btn.set_visible(
+            self.kind == Kind::Large
+                && self.dup_only.get()
+                && items.iter().any(|i| i.dup_group.is_some()),
+        );
+        self.update_selection();
+        self.building.set(false);
+    }
+
+    fn build_list(
+        self: &Rc<Self>,
+        items: &[Item],
+        plan: &[Section],
+        layouts: &HashMap<usize, u64>,
+        scanning: bool,
+        scanned: bool,
+    ) {
+        // Detach the rows first so the ones kept can go into the new boxes.
+        for lb in self.boxes.borrow_mut().drain(..) {
+            lb.remove_all();
+        }
+        clear(&self.list);
+        self.headers.borrow_mut().clear();
         if items.is_empty() {
             let bx = vbox(12);
             bx.set_margin_top(60);
@@ -554,7 +728,7 @@ impl ScanPage {
                 }
             } else {
                 let l = label(
-                    &if st.scanned_at.borrow().contains_key(&cat) {
+                    &if scanned {
                         self.kind.empty_text()
                     } else {
                         tr("Press Scan to look.")
@@ -565,116 +739,125 @@ impl ScanPage {
                 bx.append(&l);
             }
             self.list.append(&bx);
-        } else {
-            let mut sections: Vec<String> = vec![];
-            for i in &items {
-                if !sections.contains(&i.section) {
-                    sections.push(i.section.clone());
-                }
-            }
-            let group_by_section = self.kind != Kind::Large;
-            if group_by_section {
-                sections.sort_by_key(|s| (Kind::section_rank(s), s.clone()));
-            } else {
-                sections = vec![String::new()];
-            }
-            let limit = self.limit.get();
-            let mut shown = 0;
-            for sec in sections {
-                let sec_items: Vec<&Item> = items
-                    .iter()
-                    .filter(|i| !group_by_section || i.section == sec)
-                    .collect();
-                if sec_items.is_empty() {
-                    continue;
-                }
-                if group_by_section && !sec.is_empty() {
-                    let h = hbox(8);
-                    h.set_margin_top(8);
-                    h.append(&label(&sec, &["headline"]));
-                    let size: u64 = sec_items.iter().map(|i| i.size).sum();
-                    h.append(&label(&format_size(size), &["metadata"]));
-                    if sec_items.iter().any(|i| i.is_permanent()) {
-                        h.append(&ui::tag(
-                            &tr("Deleted permanently, not moved to the Trash"),
-                            "tag-check",
-                        ));
-                    }
-                    self.list.append(&h);
-                }
-                let lb = gtk::ListBox::new();
-                lb.set_selection_mode(gtk::SelectionMode::None);
-                lb.add_css_class("boxed-list");
-                for it in sec_items {
-                    if shown >= limit {
-                        break;
-                    }
-                    shown += 1;
-                    let id = it.id.clone();
-                    let p = Rc::downgrade(self);
-                    let checked = self.selected.borrow().contains(&id);
-                    let row = ui::item_row(
-                        it,
-                        checked,
-                        matches!(self.kind, Kind::Caches | Kind::Dev | Kind::Large),
-                        move |on| {
-                            if let Some(p) = p.upgrade() {
-                                if on {
-                                    p.selected.borrow_mut().insert(id.clone());
-                                } else {
-                                    p.selected.borrow_mut().remove(&id);
-                                }
-                                p.update_selection();
-                            }
-                        },
-                    );
-                    lb.append(&row);
-                }
-                self.list.append(&lb);
-            }
-            if items.len() > limit {
-                let more = button(
-                    &fill(
-                        &tr("Show {n} more"),
-                        &[("n", &(items.len() - limit).min(300).to_string())],
-                    ),
-                    &["flat"],
-                );
-                let p = Rc::downgrade(self);
-                more.connect_clicked(move |_| {
-                    if let Some(p) = p.upgrade() {
-                        p.limit.set(p.limit.get() + 300);
-                        p.rebuild();
-                    }
-                });
-                self.list.append(&more);
-            }
+            return;
         }
-        self.extra_btn.set_visible(
-            self.kind == Kind::Large
-                && self.dup_only.get()
-                && items.iter().any(|i| i.dup_group.is_some()),
+        let mut old = std::mem::take(&mut *self.rows.borrow_mut());
+        let mut now: HashMap<String, CachedRow> = HashMap::new();
+        let mut boxes = vec![];
+        let mut headers = vec![];
+        for s in plan {
+            if !s.title.is_empty() {
+                let h = hbox(8);
+                h.set_margin_top(8);
+                h.append(&label(&s.title, &["headline"]));
+                let size = label(&format_size(s.size), &["metadata"]);
+                h.append(&size);
+                headers.push(size);
+                if s.permanent {
+                    h.append(&ui::tag(
+                        &tr("Deleted permanently, not moved to the Trash"),
+                        "tag-check",
+                    ));
+                }
+                self.list.append(&h);
+            }
+            let lb = gtk::ListBox::new();
+            lb.set_selection_mode(gtk::SelectionMode::None);
+            lb.add_css_class("boxed-list");
+            for &i in &s.rows {
+                let it = &items[i];
+                let layout = layouts.get(&i).copied().unwrap_or_default();
+                // A row for the same item that differs at most in size and
+                // dates is reused; the caller brings those up to date.
+                let row = match old.remove(&it.id).filter(|r| r.layout == layout) {
+                    Some(r) => r,
+                    None => self.new_row(it, layout),
+                };
+                lb.append(&row.row.row);
+                now.insert(it.id.clone(), row);
+            }
+            self.list.append(&lb);
+            boxes.push(lb);
+        }
+        if items.len() > self.limit.get() {
+            let more = button(
+                &fill(
+                    &tr("Show {n} more"),
+                    &[("n", &(items.len() - self.limit.get()).min(300).to_string())],
+                ),
+                &["flat"],
+            );
+            let p = Rc::downgrade(self);
+            more.connect_clicked(move |_| {
+                if let Some(p) = p.upgrade() {
+                    p.limit.set(p.limit.get() + 300);
+                    p.rebuild();
+                }
+            });
+            self.list.append(&more);
+        }
+        // Keep some rows that left the screen (a filter, a search) for when
+        // they come back.
+        for (id, r) in old {
+            if now.len() >= SPARE_ROWS {
+                break;
+            }
+            now.entry(id).or_insert(r);
+        }
+        *self.rows.borrow_mut() = now;
+        *self.boxes.borrow_mut() = boxes;
+        *self.headers.borrow_mut() = headers;
+    }
+
+    fn new_row(self: &Rc<Self>, it: &Item, layout: u64) -> CachedRow {
+        let id = it.id.clone();
+        let p = Rc::downgrade(self);
+        let checked = self.selected.borrow().contains(&id);
+        let row = ui::ItemRow::new(
+            it,
+            checked,
+            matches!(self.kind, Kind::Caches | Kind::Dev | Kind::Large),
+            move |on| {
+                let Some(p) = p.upgrade() else { return };
+                if p.building.get() {
+                    return;
+                }
+                if on {
+                    p.selected.borrow_mut().insert(id.clone());
+                } else {
+                    p.selected.borrow_mut().remove(&id);
+                }
+                p.update_selection();
+            },
         );
-        self.update_selection();
-        self.building.set(false);
+        CachedRow {
+            layout,
+            shows: ui::fingerprint(it),
+            row,
+        }
     }
 
     fn update_selection(&self) {
-        let items = state().items(self.kind.category());
-        let sel = self.selected.borrow();
-        let chosen: Vec<&Item> = items.iter().filter(|i| sel.contains(&i.id)).collect();
-        let size: u64 = chosen.iter().map(|i| i.size).sum();
-        self.sel_label.set_text(&if chosen.is_empty() {
+        let (n, size) = {
+            let sel = self.selected.borrow();
+            state().with_items(self.kind.category(), |items| {
+                items
+                    .iter()
+                    .filter(|i| sel.contains(&i.id))
+                    .fold((0u64, 0u64), |(n, s), i| (n + 1, s + i.size))
+            })
+        };
+        self.sel_label.set_text(&if n == 0 {
             tr("Nothing selected")
         } else {
             format!(
                 "{} · {}",
-                trn("{n} selected", "{n} selected", chosen.len() as u64),
+                trn("{n} selected", "{n} selected", n),
                 format_size(size)
             )
         });
         self.clean_btn
-            .set_sensitive(!chosen.is_empty() && !state().cleaning.get());
+            .set_sensitive(n > 0 && !state().cleaning.get());
     }
 
     fn selected_items(&self) -> Vec<Item> {

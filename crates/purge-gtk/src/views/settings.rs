@@ -20,6 +20,10 @@ pub struct SettingsPage {
     history_group: adw::PreferencesGroup,
     next_row: adw::ActionRow,
     dynamic: std::cell::RefCell<Vec<(adw::PreferencesGroup, gtk::Widget)>>,
+    history_rows: std::cell::RefCell<Vec<gtk::Widget>>,
+    /// Reload the history on the next refresh; it only changes with a clean.
+    history_stale: std::cell::Cell<bool>,
+    refresh: Rc<ui::Refresh>,
 }
 
 fn switch(title: &str, subtitle: &str, active: bool, f: impl Fn(bool) + 'static) -> adw::SwitchRow {
@@ -349,6 +353,15 @@ impl SettingsPage {
         let add = button(&tr("Add Folder…"), &["flat"]);
         add.connect_clicked(|_| {
             pick_folder(|p| {
+                // Everything in an app folder can be uninstalled as an app, so
+                // it must not be one that holds settings or the system.
+                if !purge_core::safety::is_usable_app_folder(&p, &state().env) {
+                    ui::alert(
+                        &tr("Can't add this folder"),
+                        &tr("Apps can't be looked for in your home folder itself, a hidden folder in it, or a system folder. Choose the folder your apps are in, such as ~/Applications."),
+                    );
+                    return;
+                }
                 state().update_settings(|s| {
                     if !s.app_folders.contains(&p) {
                         s.app_folders.push(p.clone())
@@ -395,6 +408,7 @@ impl SettingsPage {
         g.add(&row);
         page.add(&g);
 
+        let refresh = ui::Refresh::new(&page);
         let me = Rc::new(SettingsPage {
             widget: page,
             other_group,
@@ -403,13 +417,28 @@ impl SettingsPage {
             history_group,
             next_row,
             dynamic: Default::default(),
+            history_rows: Default::default(),
+            history_stale: std::cell::Cell::new(true),
+            refresh,
         });
+        {
+            let m = Rc::downgrade(&me);
+            me.refresh.set_run(move || {
+                if let Some(m) = m.upgrade() {
+                    m.refresh();
+                }
+            });
+        }
         {
             let m = Rc::downgrade(&me);
             state().subscribe(move |e| {
                 if let Some(m) = m.upgrade() {
                     match e {
-                        Event::SettingsChanged | Event::Cleaned(_) => m.refresh(),
+                        Event::SettingsChanged => m.refresh.request(),
+                        Event::Cleaned(_) => {
+                            m.history_stale.set(true);
+                            m.refresh.request();
+                        }
                         Event::ScanStarted(_)
                         | Event::ScanProgress(_)
                         | Event::ScanFinished(_)
@@ -419,12 +448,18 @@ impl SettingsPage {
                 }
             });
         }
-        me.refresh();
+        // Filled in when first shown.
+        me.refresh.request();
         me
     }
 
-    /// Rebuild the lists that change: folders, exclusions, history, next clean.
+    /// Rebuild the lists that change: folders, exclusions, next clean, and
+    /// the history after a clean.
     pub fn refresh(&self) {
+        self.refresh.clear();
+        if self.history_stale.replace(false) {
+            self.refresh_history();
+        }
         for (g, w) in self.dynamic.borrow_mut().drain(..) {
             g.remove(&w);
         }
@@ -505,12 +540,21 @@ impl SettingsPage {
             tr("No extra folders"),
             Rc::new(|p| state().update_settings(|s| s.app_folders.retain(|x| *x != p))),
         );
+        *self.dynamic.borrow_mut() = dynamic;
+    }
+
+    fn refresh_history(&self) {
+        for w in self.history_rows.borrow_mut().drain(..) {
+            self.history_group.remove(&w);
+        }
+        let st = state();
+        let mut rows: Vec<gtk::Widget> = vec![];
         let h = History::load(&st.env);
         if h.entries.is_empty() {
             let r = adw::ActionRow::new();
             r.set_title(&tr("No cleanups yet"));
             self.history_group.add(&r);
-            dynamic.push((self.history_group.clone(), r.upcast()));
+            rows.push(r.upcast());
         } else {
             let total: u64 = h.entries.iter().map(|e| e.freed).sum();
             self.history_group.set_description(Some(&fill(
@@ -531,9 +575,9 @@ impl SettingsPage {
             let e2 = e.clone();
             r.connect_activated(move |_| history_detail(&e2));
             self.history_group.add(&r);
-            dynamic.push((self.history_group.clone(), r.upcast()));
+            rows.push(r.upcast());
         }
-        *self.dynamic.borrow_mut() = dynamic;
+        *self.history_rows.borrow_mut() = rows;
     }
 }
 
