@@ -78,13 +78,46 @@ First-run onboarding, a menu bar companion (StatusNotifierItem; on GNOME it need
 | Apple Intelligence models, Keep Only in iCloud | Not available on Linux |
 
 ## Install
-Build and install the .deb:
+
+Purge needs **GTK 4.18+** and **libadwaita 1.8+**: Ubuntu 25.10 or newer, Fedora 43 or newer, Debian testing, or a current rolling release. Get the files from the [latest release](../../releases/latest).
+
+### Ubuntu and Debian (.deb)
 ```sh
-sudo apt install libgtk-4-dev libadwaita-1-dev gettext
-./scripts/build-deb.sh
-sudo apt install ./target/purge_0.1.0_amd64.deb
+sudo apt install ./purge_0.1.0_amd64.deb
 ```
-Or run it from the source tree with `cargo run -p purge-gtk`. The admin helper and search provider need the system install.
+apt pulls in what Purge needs. Updates install the same way, or from inside Purge (Settings → Updates) when the release is signed.
+
+### Other distributions (.tar.gz)
+```sh
+tar xzf purge-0.1.0-linux-x86_64.tar.gz
+cd purge-0.1.0-linux-x86_64
+sudo ./install.sh
+```
+Install GTK 4, libadwaita, polkit and curl from your distribution first; `install.sh` stops and lists any library that's missing. It puts the files in `/usr`, because pkexec only runs an admin helper from there. In-app updates install `.deb` packages, so on these systems update by installing the new archive the same way.
+
+### Check the download
+Every release has a `SHA256SUMS` file:
+```sh
+sha256sum -c --ignore-missing SHA256SUMS
+```
+
+### Uninstall
+- From inside Purge: Settings → Uninstall Purge. It can also move your Purge settings and history to the Trash.
+- .deb: `sudo apt remove purge`
+- .tar.gz: `sudo /usr/share/purge/uninstall.sh`
+
+Your settings and history stay in `~/.local/share/purge` until you delete that folder.
+
+### Build from source
+```sh
+sudo apt install build-essential pkg-config libgtk-4-dev libadwaita-1-dev gettext   # Debian/Ubuntu
+sudo dnf install gcc pkgconf-pkg-config gtk4-devel libadwaita-devel gettext          # Fedora
+curl https://sh.rustup.rs -sSf | sh                                                  # Rust, if you don't have it
+
+./scripts/build-release.sh     # dist/: the .deb, the .tar.gz and SHA256SUMS
+sudo apt install ./dist/purge_0.1.0_amd64.deb
+```
+`./scripts/build-deb.sh` and `./scripts/build-tarball.sh` build one of them into `target/`. To try Purge without installing it, run `cargo run -p purge-gtk`; the admin helper and the search provider only work once it's installed.
 
 ## Command line
 ```sh
@@ -99,6 +132,23 @@ purge-cli list-apps | history
 - `crates/purge-gtk`: the libadwaita app. `crates/purge-helper`: the root helper. `crates/purge-watch`: the deleted-app watcher. `crates/purge-cli`: the command line.
 - Every removal goes through `delete::delete_items`, which re-runs the rule that listed an item (`safety::recheck`) from disk right before it moves. A path behind a link is refused. Tests run on throwaway homes (`PURGE_HOME`) and never touch your files.
 - `./scripts/check.sh` runs formatting, clippy, the tests and the translation checks. `./scripts/update-pot.sh` collects strings; `scripts/port-translations.py` brings over the Mac app's translations where the English matches.
-- Signed updates: `purge-cli keygen`, then build with `PURGE_UPDATE_REPO=owner/repo PURGE_UPDATE_PUBKEY=<hex>` and sign with `PURGE_SIGNING_KEY=<file> ./scripts/build-deb.sh`.
+- Signed updates: `purge-cli keygen`, then build with `PURGE_UPDATE_REPO=owner/repo PURGE_UPDATE_PUBKEY=<hex>` and sign with `PURGE_SIGNING_KEY=<file> ./scripts/build-release.sh`.
+
+## Releases
+CI (`.github/workflows/ci.yml`) runs `./scripts/check.sh` on every push and pull request.
+
+Releases are built and signed on the maintainer's machine, where the signing key lives (`~/.config/purge-release/`, made once with `purge-cli keygen`). To release, set the version in `Cargo.toml`, commit, run `./scripts/check.sh`, then:
+```sh
+PURGE_UPDATE_REPO=oson-code/purge-linux \
+PURGE_UPDATE_PUBKEY=$(cat ~/.config/purge-release/public.key) \
+PURGE_SIGNING_KEY=~/.config/purge-release/signing.key \
+./scripts/build-release.sh
+
+git tag -a v0.1.0 -m "Purge for Linux 0.1.0" && git push origin v0.1.0
+gh release create v0.1.0 dist/* --verify-tag --title "Purge for Linux 0.1.0" --notes-file NOTES.md
+```
+Every release must be signed with the same key: Purge installs an update only when its `.deb.sig` matches the public key built into the version already installed.
+
+`.github/workflows/release.yml` builds the same files on GitHub instead. A tag push doesn't start it: run it by hand from the Actions tab with an existing tag. For signed in-app updates, it needs the public key as the repository variable `PURGE_UPDATE_PUBKEY` and the secret key as the repository secret `PURGE_SIGNING_KEY`. Without them, it builds with update checks off.
 
 MIT License. Onest font under the SIL Open Font License; brand icons from Simple Icons (CC0).
