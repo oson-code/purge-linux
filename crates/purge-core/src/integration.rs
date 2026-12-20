@@ -346,9 +346,17 @@ pub fn uninstall_self(env: &Env, with_data: bool) -> Result<(), String> {
             .iter()
             .map(|s| s.to_string())
             .collect();
-            crate::process::run(&argv, std::time::Duration::from_secs(120))
-                .map(|_| ())
-                .map_err(|e| e.to_string())
+            let out = crate::process::run(&argv, std::time::Duration::from_secs(120))
+                .map_err(|e| e.to_string())?;
+            if out.status != 0 {
+                let why = out.stderr.trim().lines().last().unwrap_or("").to_string();
+                return Err(if why.is_empty() {
+                    tr("Flatpak couldn't remove Purge.")
+                } else {
+                    why
+                });
+            }
+            Ok(())
         }
         Installed::Unknown => Err(tr(
             "Purge can't tell how it was installed, so it left itself in place.",

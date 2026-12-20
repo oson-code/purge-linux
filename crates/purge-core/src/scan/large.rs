@@ -208,6 +208,7 @@ pub fn scan(ctx: &ScanContext, sink: Sink) {
     roots.par_iter().for_each(|root| {
         let walker = walkdir::WalkDir::new(&root.real)
             .follow_links(false)
+            .sort_by_file_name()
             .into_iter()
             .filter_entry(|e| {
                 if e.depth() == 0 {
@@ -223,7 +224,9 @@ pub fn scan(ctx: &ScanContext, sink: Sink) {
                 }
             });
         let mut it = walker.into_iter();
-        while let Some(Ok(e)) = it.next() {
+        while let Some(next) = it.next() {
+            // A folder that can't be read is skipped; the walk goes on.
+            let Ok(e) = next else { continue };
             let p = e.path();
             if ctx.excluded(p) {
                 if e.file_type().is_dir() {
@@ -425,6 +428,44 @@ pub fn mark_duplicates(items: &mut [Item]) {
     }
 }
 
+/// Make sure no duplicate set loses its last copy. For every set in `chosen`,
+/// a copy that is not chosen must still be on disk as the scan saw it (same
+/// size and modification time). When none is, one chosen copy (the suggested
+/// keeper, else the last) is taken off the list and stays.
+pub fn keep_one_copy(chosen: &mut Vec<Item>, all: &[Item]) {
+    let groups: std::collections::BTreeSet<u64> =
+        chosen.iter().filter_map(|i| i.dup_group).collect();
+    for g in groups {
+        let chosen_ids: Vec<&str> = chosen
+            .iter()
+            .filter(|i| i.dup_group == Some(g))
+            .map(|i| i.id.as_str())
+            .collect();
+        let survives = all.iter().any(|o| {
+            o.dup_group == Some(g)
+                && !chosen_ids.contains(&o.id.as_str())
+                && unchanged_since_scan(o)
+        });
+        if survives {
+            continue;
+        }
+        let keep = chosen
+            .iter()
+            .filter(|i| i.dup_group == Some(g))
+            .max_by_key(|i| i.dup_keeper)
+            .map(|i| i.id.clone());
+        // max_by_key returns the last of equal keys: the keeper, else the last copy.
+        chosen.retain(|i| Some(&i.id) != keep.as_ref());
+    }
+}
+
+fn unchanged_since_scan(it: &Item) -> bool {
+    let Ok(m) = std::fs::symlink_metadata(it.path()) else {
+        return false;
+    };
+    m.is_file() && it.modified.is_none_or(|t| t == m.mtime()) && it.size == m.blocks() * 512
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -458,19 +499,63 @@ mod tests {
         let keeper = items.iter().find(|i| i.dup_keeper).unwrap();
         assert!(keeper.path().starts_with(&docs));
         assert_eq!(items[0].file_kind, Some(FileKind::Video));
-        let g = GateContext {
-            env: env.clone(),
-            excluded: vec![],
-            added_folders: vec![],
-            app_folders: vec![],
-            in_use: InUse {
-                paths: vec![],
-                readable: true,
-            },
-        };
+        let g = GateContext::test(&env);
         assert!(recheck(&docs.join("movie.mkv"), &g).is_ok());
         assert!(recheck(&docs.join("node_modules/huge.bin"), &g).is_err());
         assert!(recheck(&env.h(".bashrc"), &g).is_err());
+    }
+
+    #[test]
+    fn a_duplicate_set_always_keeps_a_copy() {
+        let t = tempfile::tempdir().unwrap();
+        let env = Env::sandbox(t.path().to_path_buf());
+        let docs = env.h("Documents");
+        std::fs::create_dir_all(&docs).unwrap();
+        let data: Vec<u8> = (0..6_000_000u32).map(|i| (i % 251) as u8).collect();
+        for n in ["a.mkv", "b.mkv", "c.mkv"] {
+            std::fs::write(docs.join(n), &data).unwrap();
+        }
+        let ctx = ScanContext {
+            env: env.clone(),
+            settings: Default::default(),
+        };
+        let all = super::super::collect(Category::LargeFiles, &ctx);
+        assert_eq!(all.iter().filter(|i| i.dup_group.is_some()).count(), 3);
+        let extras =
+            |all: &[Item]| -> Vec<Item> { all.iter().filter(|i| !i.dup_keeper).cloned().collect() };
+        // The keeper is there: both extras go.
+        let mut chosen = extras(&all);
+        keep_one_copy(&mut chosen, &all);
+        assert_eq!(chosen.len(), 2);
+        // The keeper was deleted since the scan: one extra stays.
+        let keeper = all.iter().find(|i| i.dup_keeper).unwrap();
+        std::fs::remove_file(keeper.path()).unwrap();
+        let mut chosen = extras(&all);
+        keep_one_copy(&mut chosen, &all);
+        assert_eq!(chosen.len(), 1);
+    }
+
+    #[test]
+    fn walk_goes_on_past_an_unreadable_folder() {
+        if unsafe { libc::geteuid() } == 0 {
+            return; // root reads everything
+        }
+        use std::os::unix::fs::PermissionsExt;
+        let t = tempfile::tempdir().unwrap();
+        let env = Env::sandbox(t.path().to_path_buf());
+        let docs = env.h("Documents");
+        let locked = docs.join("a-locked");
+        std::fs::create_dir_all(&locked).unwrap();
+        std::fs::create_dir_all(docs.join("z-open")).unwrap();
+        std::fs::write(docs.join("z-open/big.iso"), vec![1u8; 6_000_000]).unwrap();
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let ctx = ScanContext {
+            env: env.clone(),
+            settings: Default::default(),
+        };
+        let items = super::super::collect(Category::LargeFiles, &ctx);
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(items.iter().any(|i| i.path().ends_with("big.iso")));
     }
 
     #[test]

@@ -68,12 +68,7 @@ impl App {
                 .file_name()
                 .map(|s| s.to_string_lossy().into_owned())
         }) {
-            if !b.to_lowercase().ends_with(".appimage")
-                && ![
-                    "env", "sh", "bash", "flatpak", "snap", "python3", "python", "java", "electron",
-                ]
-                .contains(&b.as_str())
-            {
+            if !b.to_lowercase().ends_with(".appimage") && !is_wrapper(&b) {
                 v.push(b);
             }
         }
@@ -267,6 +262,40 @@ const PROTECTED_PACKAGES: &[&str] = &[
 ];
 
 static REGISTRY: Mutex<Vec<App>> = Mutex::new(Vec::new());
+/// Apps already removed whose leftovers are being reviewed in this process
+/// (from the deleted-app watcher). The gate looks them up here.
+static REMOVED: Mutex<Vec<App>> = Mutex::new(Vec::new());
+
+/// Whether an app's own files are gone from disk: its desktop entry, and for
+/// an AppImage or a local app the file or folder itself. An app merely
+/// missing from a listing (a package query that failed) is not gone.
+pub fn files_gone(app: &App) -> bool {
+    let missing = |p: &Path| !p.as_os_str().is_empty() && !crate::fsutil::exists_no_follow(p);
+    let entry_gone = app.desktop_file.as_os_str().is_empty() || missing(&app.desktop_file);
+    match &app.source {
+        Source::AppImage { file } => missing(file) && entry_gone,
+        Source::Local { bundle } => bundle.iter().all(|b| missing(b)) && entry_gone,
+        Source::Deb { .. } | Source::Flatpak { .. } | Source::Snap { .. } => {
+            missing(&app.desktop_file)
+        }
+    }
+}
+
+/// Remember a removed app for the review of its leftovers.
+pub fn remember_removed(app: &App) {
+    let mut r = REMOVED.lock().unwrap_or_else(|e| e.into_inner());
+    r.retain(|a| a.id != app.id);
+    r.push(app.clone());
+}
+
+fn removed_app(app_id: &str) -> Option<App> {
+    REMOVED
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .find(|a| a.id == app_id)
+        .cloned()
+}
 
 pub fn desktop_dirs(env: &Env) -> Vec<PathBuf> {
     let mut v = vec![env.data.join("applications")];
@@ -317,8 +346,55 @@ pub fn parse_desktop(text: &str) -> HashMap<String, String> {
     map
 }
 
+/// Programs that start other programs: an interpreter, a shell, a launcher.
+/// Their name says nothing about which app runs.
+const WRAPPERS: &[&str] = &[
+    "env",
+    "sh",
+    "bash",
+    "dash",
+    "zsh",
+    "perl",
+    "ruby",
+    "node",
+    "nodejs",
+    "java",
+    "mono",
+    "gjs",
+    "electron",
+    "wine",
+    "pkexec",
+    "sudo",
+    "flatpak",
+    "snap",
+    "bwrap",
+    "firejail",
+    "xdg-open",
+    "gtk-launch",
+    "dbus-launch",
+    "dbus-run-session",
+    "nice",
+    "ionice",
+    "taskset",
+    "gamemoderun",
+    "prime-run",
+];
+
+pub fn is_wrapper(program: &str) -> bool {
+    let b = program.to_lowercase();
+    WRAPPERS.contains(&b.as_str())
+        || b.strip_prefix("python")
+            .is_some_and(|v| v.chars().all(|c| c.is_ascii_digit() || c == '.'))
+}
+
 /// The program an Exec line starts (first word, quotes removed, `env` skipped).
 pub fn exec_program(exec: &str) -> Option<String> {
+    exec_words(exec).into_iter().next()
+}
+
+/// The words of an Exec line, quotes removed, a leading `env` and its
+/// settings skipped.
+pub fn exec_words(exec: &str) -> Vec<String> {
     let mut words = vec![];
     let mut cur = String::new();
     let mut quoted = false;
@@ -346,7 +422,7 @@ pub fn exec_program(exec: &str) -> Option<String> {
             it.next();
         }
     }
-    it.next()
+    it.collect()
 }
 
 fn dpkg_owners(files: &[PathBuf]) -> HashMap<PathBuf, String> {
@@ -447,6 +523,16 @@ fn snap_size(name: &str) -> u64 {
         .sum()
 }
 
+/// The folders added in Settings that may be used: never home, above it, a
+/// hidden folder in it, or a protected one (see `is_usable_app_folder`).
+fn usable_extra(env: &Env, extra: &[PathBuf]) -> Vec<PathBuf> {
+    extra
+        .iter()
+        .filter(|p| crate::safety::is_usable_app_folder(p, env))
+        .cloned()
+        .collect()
+}
+
 /// Folders apps may sit in as single files or folders: ~/Applications, the
 /// folders added in Settings, and an Applications folder at the top of a drive.
 pub fn app_folders(env: &Env, extra: &[PathBuf]) -> Vec<PathBuf> {
@@ -456,7 +542,7 @@ pub fn app_folders(env: &Env, extra: &[PathBuf]) -> Vec<PathBuf> {
         env.h(".local/bin"),
         env.h("AppImages"),
     ];
-    v.extend(extra.iter().cloned());
+    v.extend(usable_extra(env, extra));
     if !env.sandboxed {
         for media in ["/media", "/run/media"] {
             for user in child_dirs(Path::new(media)) {
@@ -656,7 +742,7 @@ pub fn discover(env: &Env, extra_folders: &[PathBuf]) -> Vec<App> {
         }
     }
     apps.sort_by_key(|a| a.name.to_lowercase());
-    *REGISTRY.lock().unwrap() = apps.clone();
+    *REGISTRY.lock().unwrap_or_else(|e| e.into_inner()) = apps.clone();
     apps
 }
 
@@ -670,12 +756,16 @@ fn local_bundle(env: &Env, prog: &Path, extra: &[PathBuf]) -> Vec<PathBuf> {
         env.h(".local/opt"),
         env.h("Apps"),
     ];
-    parents.extend(extra.iter().cloned());
+    parents.extend(usable_extra(env, extra));
     for p in parents {
         if let Ok(rel) = prog.strip_prefix(&p) {
             let first = rel.components().next().map(|c| p.join(c));
             if let Some(top) = first {
-                if (is_real_dir(&top) || is_real_file(&top)) && !crate::fsutil::is_link(&top) {
+                let ok = (is_real_dir(&top) || is_real_file(&top))
+                    && !crate::fsutil::is_link(&top)
+                    && !file_name(&top).starts_with('.')
+                    && !crate::safety::is_protected(&top, env);
+                if ok {
                     return vec![top];
                 }
             }
@@ -697,7 +787,7 @@ pub fn display_name_for_id(id: &str) -> Option<String> {
 }
 
 pub fn registry() -> Vec<App> {
-    REGISTRY.lock().map(|r| r.clone()).unwrap_or_default()
+    REGISTRY.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
 pub fn find_app(env: &Env, extra: &[PathBuf], app_id: &str) -> Option<App> {
@@ -744,52 +834,70 @@ pub fn brand_for_name(name: &str) -> Option<&'static str> {
 
 // ---- running apps ----
 
-/// Process ids of the app, if it runs.
-pub fn running_pids(app: &App) -> Vec<i32> {
-    let names = app.names();
-    let procs = crate::process::processes();
-    let mut v = vec![];
-    for p in procs {
-        let exe = p
-            .exe
-            .as_ref()
-            .map(|e| e.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let hit = match &app.source {
-            Source::Flatpak { id, .. } => {
-                p.cmdline.iter().any(|a| a == id) && (p.comm == "bwrap" || exe.contains("/app/"))
-                    || exe.starts_with(&format!("/var/lib/flatpak/app/{id}/"))
+/// Whether a process is this app. An app started through an interpreter or a
+/// launcher (`python3 /usr/share/x/x.py`, `sh -c …`) is known by its script,
+/// never by the interpreter's name, so other scripts are left alone.
+pub fn process_matches(app: &App, p: &crate::process::ProcInfo) -> bool {
+    let exe = p
+        .exe
+        .as_ref()
+        .map(|e| e.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    match &app.source {
+        Source::Flatpak { id, .. } => {
+            p.cmdline.iter().any(|a| a == id) && (p.comm == "bwrap" || exe.contains("/app/"))
+                || exe.starts_with(&format!("/var/lib/flatpak/app/{id}/"))
+        }
+        Source::Snap { name } => exe.starts_with(&format!("/snap/{name}/")),
+        Source::AppImage { file } => {
+            p.cmdline.first().is_some_and(|c| Path::new(c) == file)
+                || exe.contains(&format!(
+                    ".mount_{}",
+                    file_name(file).chars().take(6).collect::<String>()
+                ))
+        }
+        Source::Local { bundle } => bundle
+            .iter()
+            .any(|b| p.exe.as_ref().is_some_and(|e| e.starts_with(b))),
+        Source::Deb { .. } => {
+            let words = exec_words(&app.exec);
+            let Some(prog) = words.first() else {
+                return false;
+            };
+            let base = Path::new(prog)
+                .file_name()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            if base.is_empty() {
+                return false;
             }
-            Source::Snap { name } => exe.starts_with(&format!("/snap/{name}/")),
-            Source::AppImage { file } => {
-                p.cmdline.first().is_some_and(|c| Path::new(c) == file)
-                    || exe.contains(&format!(
-                        ".mount_{}",
-                        file_name(file).chars().take(6).collect::<String>()
-                    ))
+            if is_wrapper(&base) {
+                // The script it runs, by its absolute path; without one, Purge
+                // can't tell this app's processes apart and matches none.
+                let Some(script) = words[1..]
+                    .iter()
+                    .find(|w| !w.starts_with('-') && !w.starts_with('%') && w.starts_with('/'))
+                else {
+                    return false;
+                };
+                return p.cmdline.iter().skip(1).any(|a| a == script);
             }
-            Source::Local { bundle } => bundle
-                .iter()
-                .any(|b| p.exe.as_ref().is_some_and(|e| e.starts_with(b))),
-            Source::Deb { .. } => {
-                let prog = exec_program(&app.exec).unwrap_or_default();
-                let base = Path::new(&prog)
-                    .file_name()
-                    .map(|s| s.to_string_lossy().into_owned())
-                    .unwrap_or_default();
-                !base.is_empty()
-                    && (p.comm == base.chars().take(15).collect::<String>()
-                        || p.exe.as_ref().is_some_and(|e| {
-                            e.file_name().is_some_and(|f| f.to_string_lossy() == base)
-                        }))
-            }
-        };
-        if hit && p.pid != std::process::id() as i32 {
-            v.push(p.pid);
+            p.comm == base.chars().take(15).collect::<String>()
+                || p.exe
+                    .as_ref()
+                    .is_some_and(|e| e.file_name().is_some_and(|f| f.to_string_lossy() == base))
         }
     }
-    let _ = names;
-    v
+}
+
+/// Process ids of the app, if it runs.
+pub fn running_pids(app: &App) -> Vec<i32> {
+    let me = std::process::id() as i32;
+    crate::process::processes()
+        .iter()
+        .filter(|p| p.pid != me && process_matches(app, p))
+        .map(|p| p.pid)
+        .collect()
 }
 
 /// Ask a running app to quit, gracefully only. True when it is no longer running.
@@ -798,9 +906,8 @@ pub fn quit_app(app: &App) -> bool {
     if pids.is_empty() {
         return true;
     }
-    if let Source::Flatpak { id, .. } = &app.source {
-        let _ = run_ok(&["flatpak", "kill", id], 10);
-    }
+    // SIGTERM only: an app gets to save and close. (`flatpak kill` would
+    // send SIGKILL, so it isn't used.)
     pids.iter()
         .all(|p| crate::process::quit_gracefully(*p, std::time::Duration::from_secs(8)))
 }
@@ -1039,6 +1146,7 @@ pub fn recheck_leftover(app_id: &str, path: &Path, ctx: &GateContext) -> Result<
     let app = registry()
         .into_iter()
         .find(|a| a.id == app_id)
+        .or_else(|| removed_app(app_id))
         .or_else(|| crate::scan::leftovers::handoff_app(env, app_id))
         .ok_or(Refusal::NotRecognized)?;
     let others: Vec<App> = registry().into_iter().filter(|a| a.id != app_id).collect();
@@ -1073,6 +1181,109 @@ mod tests {
         assert_eq!(d.get("Name").map(|s| s.as_str()), Some("Foo"));
     }
 
+    fn proc(pid: i32, comm: &str, exe: &str, cmdline: &[&str]) -> crate::process::ProcInfo {
+        crate::process::ProcInfo {
+            pid,
+            exe: Some(PathBuf::from(exe)),
+            comm: comm.into(),
+            cmdline: cmdline.iter().map(|s| s.to_string()).collect(),
+            cwd: None,
+        }
+    }
+
+    fn deb_app(exec: &str) -> App {
+        App {
+            id: "foo.desktop".into(),
+            name: "Foo".into(),
+            icon: None,
+            desktop_file: PathBuf::from("/usr/share/applications/foo.desktop"),
+            exec: exec.into(),
+            wm_class: None,
+            source: Source::Deb {
+                package: "foo".into(),
+                source_package: "foo".into(),
+            },
+            size: 0,
+        }
+    }
+
+    #[test]
+    fn an_app_is_gone_only_when_its_files_are() {
+        let t = tempfile::tempdir().unwrap();
+        let entry = t.path().join("foo.desktop");
+        std::fs::write(&entry, "[Desktop Entry]").unwrap();
+        let mut app = deb_app("foo");
+        app.desktop_file = entry.clone();
+        assert!(!files_gone(&app));
+        std::fs::remove_file(&entry).unwrap();
+        assert!(files_gone(&app));
+        let img = t.path().join("Foo.AppImage");
+        std::fs::write(&img, b"elf").unwrap();
+        app.source = Source::AppImage { file: img.clone() };
+        assert!(!files_gone(&app));
+        std::fs::remove_file(&img).unwrap();
+        assert!(files_gone(&app));
+    }
+
+    #[test]
+    fn interpreters_never_match_other_scripts() {
+        let app = deb_app("python3 /usr/share/foo/foo.py %U");
+        let other = proc(
+            1,
+            "python3",
+            "/usr/bin/python3.12",
+            &["python3", "/home/u/job.py"],
+        );
+        let mine = proc(
+            2,
+            "python3",
+            "/usr/bin/python3.12",
+            &["python3", "/usr/share/foo/foo.py"],
+        );
+        assert!(!process_matches(&app, &other));
+        assert!(process_matches(&app, &mine));
+        // No script to tell it by: nothing matches.
+        let shell = deb_app("sh -c \"foo --gui\"");
+        assert!(!process_matches(
+            &shell,
+            &proc(3, "sh", "/usr/bin/dash", &["sh"])
+        ));
+        // A plain program still matches by name.
+        let plain = deb_app("/usr/bin/gimp %U");
+        assert!(process_matches(
+            &plain,
+            &proc(4, "gimp", "/usr/bin/gimp", &["gimp"])
+        ));
+        assert!(is_wrapper("python3.12") && !is_wrapper("pythonista"));
+    }
+
+    #[test]
+    fn home_as_an_app_folder_never_makes_a_bundle_of_it() {
+        let t = tempfile::tempdir().unwrap();
+        let env = Env::sandbox(t.path().to_path_buf());
+        let bin = env.h(".local/bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        std::fs::write(bin.join("foo"), b"#!/bin/sh").unwrap();
+        std::fs::create_dir_all(env.data.join("applications")).unwrap();
+        std::fs::write(
+            env.data.join("applications/foo.desktop"),
+            format!(
+                "[Desktop Entry]\nType=Application\nName=Foo\nExec={}\n",
+                bin.join("foo").display()
+            ),
+        )
+        .unwrap();
+        for extra in [env.home.clone(), env.h(".local")] {
+            let found = discover(&env, std::slice::from_ref(&extra));
+            assert!(
+                !found
+                    .iter()
+                    .any(|a| matches!(&a.source, Source::Local { .. })),
+                "{found:?}"
+            );
+        }
+    }
+
     #[test]
     fn appimage_app_and_strict_leftovers() {
         let t = tempfile::tempdir().unwrap();
@@ -1103,16 +1314,7 @@ mod tests {
         assert!(paths.contains(&env.config.join("obsidian").as_path()));
         assert!(!paths.contains(&env.config.join("obsidian-notes-unrelated").as_path()));
         assert!(!paths.contains(&env.config.join("gtk-3.0").as_path()));
-        let g = GateContext {
-            env: env.clone(),
-            excluded: vec![],
-            added_folders: vec![],
-            app_folders: vec![],
-            in_use: crate::process::InUse {
-                paths: vec![],
-                readable: true,
-            },
-        };
+        let g = GateContext::test(&env);
         for it in &plan {
             for p in &it.paths {
                 crate::safety::recheck(it, p, &g).unwrap_or_else(|e| panic!("{p:?}: {e:?}"));

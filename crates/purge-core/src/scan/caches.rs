@@ -535,6 +535,11 @@ pub fn recheck_chromium(path: &Path, ctx: &GateContext) -> Result<(), Refusal> {
     if !ok {
         return Err(Refusal::NotRecognized);
     }
+    // A running browser or Electron app keeps its cache files open; moving
+    // them from under it helps nobody.
+    if !ctx.in_use.readable || ctx.in_use.touches(path) {
+        return Err(Refusal::InUse);
+    }
     links_ok(path, ctx)
 }
 
@@ -618,13 +623,7 @@ mod tests {
             .any(|i| i.paths.iter().any(|p| p.starts_with(&other))));
 
         // The gate accepts every offered path and refuses one swapped for a link.
-        let g = GateContext {
-            env: env.clone(),
-            excluded: vec![],
-            added_folders: vec![],
-            app_folders: vec![],
-            in_use: Default::default(),
-        };
+        let g = GateContext::test(env);
         for i in &items {
             for p in &i.paths {
                 crate::safety::recheck(i, p, &g).unwrap_or_else(|e| panic!("{p:?} {e:?}"));

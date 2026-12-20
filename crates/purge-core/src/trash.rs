@@ -41,13 +41,16 @@ fn encode(path: &str) -> String {
 }
 
 pub fn decode(s: &str) -> String {
+    fn hex(b: u8) -> Option<u8> {
+        (b as char).to_digit(16).map(|d| d as u8)
+    }
     let bytes = s.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
     while i < bytes.len() {
         if bytes[i] == b'%' && i + 2 < bytes.len() {
-            if let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
-                out.push(v);
+            if let (Some(h), Some(l)) = (hex(bytes[i + 1]), hex(bytes[i + 2])) {
+                out.push(h * 16 + l);
                 i += 3;
                 continue;
             }
@@ -56,6 +59,40 @@ pub fn decode(s: &str) -> String {
         i += 1;
     }
     String::from_utf8_lossy(&out).into_owned()
+}
+
+/// Rename that never replaces something already at `to`. Falls back to a
+/// check-then-rename on file systems without RENAME_NOREPLACE.
+fn rename_noreplace(from: &Path, to: &Path) -> io::Result<()> {
+    use std::ffi::CString;
+    let f = CString::new(from.as_os_str().as_encoded_bytes()).map_err(io::Error::other)?;
+    let t = CString::new(to.as_os_str().as_encoded_bytes()).map_err(io::Error::other)?;
+    let r = unsafe {
+        libc::syscall(
+            libc::SYS_renameat2,
+            libc::AT_FDCWD,
+            f.as_ptr(),
+            libc::AT_FDCWD,
+            t.as_ptr(),
+            libc::RENAME_NOREPLACE,
+        )
+    };
+    if r == 0 {
+        return Ok(());
+    }
+    let e = io::Error::last_os_error();
+    match e.raw_os_error() {
+        Some(libc::EINVAL) | Some(libc::ENOSYS) => {
+            if crate::fsutil::exists_no_follow(to) {
+                return Err(io::Error::new(
+                    io::ErrorKind::AlreadyExists,
+                    "something is in the way",
+                ));
+            }
+            fs::rename(from, to)
+        }
+        _ => Err(e),
+    }
 }
 
 /// The mount point (top directory) of the volume that holds `path`.
@@ -163,7 +200,7 @@ pub fn trash(path: &Path, env: &Env) -> io::Result<Trashed> {
         f.write_all(body.as_bytes())?;
         f.sync_all()?;
         drop(f);
-        match fs::rename(path, &target) {
+        match rename_noreplace(path, &target) {
             Ok(()) => {
                 return Ok(Trashed {
                     original: path.to_path_buf(),
@@ -173,6 +210,10 @@ pub fn trash(path: &Path, env: &Env) -> io::Result<Trashed> {
             }
             Err(e) => {
                 let _ = fs::remove_file(&info_path);
+                // Something took the name since we looked: try the next one.
+                if e.kind() == io::ErrorKind::AlreadyExists {
+                    continue;
+                }
                 return Err(e);
             }
         }
@@ -182,13 +223,7 @@ pub fn trash(path: &Path, env: &Env) -> io::Result<Trashed> {
 
 /// Put a trashed item back where it came from (used to undo a partial batch).
 pub fn restore(t: &Trashed) -> io::Result<()> {
-    if crate::fsutil::exists_no_follow(&t.original) {
-        return Err(io::Error::new(
-            io::ErrorKind::AlreadyExists,
-            "something is in the way",
-        ));
-    }
-    fs::rename(&t.trashed_as, &t.original)?;
+    rename_noreplace(&t.trashed_as, &t.original)?;
     let _ = fs::remove_file(&t.info);
     Ok(())
 }
@@ -218,12 +253,18 @@ mod tests {
             "{info}"
         );
         assert_eq!(decode("a%20b"), "a b");
+        assert_eq!(decode("%€x"), "%€x");
+        assert_eq!(decode("100%"), "100%");
         // a second file with the same name gets a fresh name
         fs::write(&f, b"y").unwrap();
         let r2 = trash(&f, &env).unwrap();
         assert_ne!(r.trashed_as, r2.trashed_as);
         restore(&r2).unwrap();
         assert!(f.exists());
+        // Restoring over something that is back in the way never replaces it.
+        assert!(restore(&r).is_err());
+        assert_eq!(fs::read(&f).unwrap(), b"y");
+        assert!(r.trashed_as.exists());
     }
 
     #[test]

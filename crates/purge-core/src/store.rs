@@ -7,19 +7,59 @@ use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 pub fn read_json<T: DeserializeOwned + Default>(path: &Path) -> T {
-    std::fs::read(path)
-        .ok()
-        .and_then(|b| serde_json::from_slice(&b).ok())
-        .unwrap_or_default()
+    read_json_checked(path).unwrap_or_default()
 }
 
+/// Like `read_json`, but a file that is there and can't be read or parsed is
+/// an error instead of the defaults. A missing file gives the defaults.
+pub fn read_json_checked<T: DeserializeOwned + Default>(path: &Path) -> Result<T, String> {
+    match std::fs::read(path) {
+        Ok(b) => serde_json::from_slice(&b).map_err(|e| format!("{}: {e}", path.display())),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(T::default()),
+        Err(e) => Err(format!("{}: {e}", path.display())),
+    }
+}
+
+/// One lock per file, serialising its read-modify-write within this process
+/// (the window's main thread, cleaning and scan threads all write them). Each
+/// file has its own, so saving settings never waits for a scan's write.
+static SETTINGS_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+static HISTORY_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+static LAST_SCAN_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn lock(m: &'static std::sync::Mutex<()>) -> std::sync::MutexGuard<'static, ()> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Write JSON atomically: a temporary file of this writer's own, flushed to
+/// disk, then renamed over the old one. A reader never sees half a file.
 pub fn write_json<T: Serialize>(path: &Path, value: &T) -> std::io::Result<()> {
+    use std::io::Write;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static SEQ: AtomicU64 = AtomicU64::new(0);
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    let tmp = path.with_extension("json.tmp");
-    std::fs::write(&tmp, serde_json::to_vec_pretty(value)?)?;
-    std::fs::rename(tmp, path)
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "data".into());
+    let tmp = path.with_file_name(format!(
+        ".{name}.{}.{}.tmp",
+        std::process::id(),
+        SEQ.fetch_add(1, Ordering::Relaxed)
+    ));
+    let result = (|| {
+        let mut f = std::fs::File::create(&tmp)?;
+        f.write_all(&serde_json::to_vec_pretty(value)?)?;
+        f.sync_all()?;
+        drop(f);
+        std::fs::rename(&tmp, path)
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    result
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -128,8 +168,29 @@ impl Settings {
     pub fn load(env: &Env) -> Settings {
         read_json(&Self::path(env))
     }
+    /// Settings, or an error when the file is there but unreadable. The
+    /// deletion gate uses this: it never cleans with exclusions it couldn't read.
+    pub fn load_checked(env: &Env) -> Result<Settings, String> {
+        read_json_checked(&Self::path(env))
+    }
     pub fn save(&self, env: &Env) -> std::io::Result<()> {
-        write_json(&Self::path(env), self)
+        let path = Self::path(env);
+        let _g = lock(&SETTINGS_LOCK);
+        // Keep a file we couldn't read, rather than overwrite what it held.
+        if read_json_checked::<Settings>(&path).is_err() {
+            let _ = std::fs::copy(&path, path.with_extension("json.bad"));
+        }
+        write_json(&path, self)
+    }
+    /// Change the saved settings in one locked read-modify-write. A file that
+    /// can't be read is left alone and reported, never replaced by defaults.
+    pub fn update(env: &Env, f: impl FnOnce(&mut Settings)) -> std::io::Result<Settings> {
+        let path = Self::path(env);
+        let _g = lock(&SETTINGS_LOCK);
+        let mut s = read_json_checked::<Settings>(&path).map_err(std::io::Error::other)?;
+        f(&mut s);
+        write_json(&path, &s)?;
+        Ok(s)
     }
     pub fn exclude(&mut self, path: PathBuf, size: u64) {
         if !self.excluded.contains(&path) {
@@ -207,6 +268,7 @@ impl History {
         read_json(&Self::path(env))
     }
     pub fn append(env: &Env, e: HistoryEntry) {
+        let _g = lock(&HISTORY_LOCK);
         let mut h = Self::load(env);
         h.entries.insert(0, e);
         h.entries.truncate(300);
@@ -228,6 +290,7 @@ impl LastScan {
         read_json(&Self::path(env))
     }
     pub fn put(env: &Env, cat: Category, items: &[Item]) {
+        let _g = lock(&LAST_SCAN_LOCK);
         let mut s = Self::load(env);
         s.scans.retain(|(c, _, _)| *c != cat);
         s.scans.push((cat, crate::fsutil::now(), items.to_vec()));
@@ -260,5 +323,56 @@ mod tests {
             .days(),
             14
         );
+    }
+
+    #[test]
+    fn unreadable_settings_are_reported_and_kept() {
+        let t = tempfile::tempdir().unwrap();
+        let env = Env::sandbox(t.path().to_path_buf());
+        let p = Settings::path(&env);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(&p, b"{\"excluded\": [").unwrap();
+        assert!(Settings::load_checked(&env).is_err());
+        assert!(Settings::update(&env, |s| s.lifetime_freed = 1).is_err());
+        assert_eq!(std::fs::read(&p).unwrap(), b"{\"excluded\": [");
+        Settings::default().save(&env).unwrap();
+        assert_eq!(
+            std::fs::read(p.with_extension("json.bad")).unwrap(),
+            b"{\"excluded\": ["
+        );
+        assert!(Settings::load_checked(&env).is_ok());
+    }
+
+    #[test]
+    fn parallel_writers_never_leave_a_broken_file() {
+        let t = tempfile::tempdir().unwrap();
+        let env = Env::sandbox(t.path().to_path_buf());
+        Settings::default().save(&env).unwrap();
+        std::thread::scope(|sc| {
+            for _ in 0..8 {
+                sc.spawn(|| {
+                    for _ in 0..25 {
+                        Settings::update(&env, |s| s.lifetime_freed += 1).unwrap();
+                        History::append(
+                            &env,
+                            HistoryEntry {
+                                date: 0,
+                                trigger: Trigger::Manual,
+                                freed: 1,
+                                lines: vec![],
+                            },
+                        );
+                    }
+                });
+            }
+        });
+        assert_eq!(Settings::load_checked(&env).unwrap().lifetime_freed, 200);
+        assert_eq!(History::load(&env).entries.len(), 200);
+        let stray = std::fs::read_dir(env.purge_data())
+            .unwrap()
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().ends_with(".tmp"))
+            .count();
+        assert_eq!(stray, 0);
     }
 }

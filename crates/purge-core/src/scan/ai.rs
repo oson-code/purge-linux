@@ -42,12 +42,18 @@ pub fn ollama_root(env: &Env) -> PathBuf {
     env.h(".ollama/models")
 }
 
+/// The Hugging Face hub cache. A variable naming `/`, home or above is ignored.
 pub fn hf_hub(env: &Env) -> PathBuf {
-    if let Some(v) = env_var(env, "HF_HUB_CACHE") {
-        return PathBuf::from(v);
+    let usable = |p: &PathBuf| p.is_absolute() && !env.home.starts_with(p);
+    if let Some(p) = env_var(env, "HF_HUB_CACHE").map(PathBuf::from) {
+        if usable(&p) {
+            return p;
+        }
     }
-    if let Some(v) = env_var(env, "HF_HOME") {
-        return PathBuf::from(v).join("hub");
+    if let Some(p) = env_var(env, "HF_HOME").map(|v| PathBuf::from(v).join("hub")) {
+        if usable(&p) {
+            return p;
+        }
     }
     env.cache.join("huggingface/hub")
 }
@@ -337,19 +343,61 @@ pub fn scan(ctx: &ScanContext, sink: Sink) {
     }
 }
 
-pub fn recheck(store: &str, path: &Path, ctx: &GateContext) -> Result<(), Refusal> {
+fn has_weight_ext(p: &Path) -> bool {
+    p.extension()
+        .and_then(|x| x.to_str())
+        .is_some_and(|x| WEIGHT_EXTS.contains(&x))
+}
+
+/// How deep below its store root a model sits, and whether it is a weight file.
+fn store_shape_ok(store: &str, root: &Path, path: &Path) -> bool {
+    let Ok(rel) = path.strip_prefix(root) else {
+        return false;
+    };
+    let depth = rel.components().count();
+    match store {
+        "huggingface" => {
+            depth == 1
+                && is_real_dir(path)
+                && ["models--", "datasets--", "spaces--"]
+                    .iter()
+                    .any(|p| file_name(path).starts_with(p))
+        }
+        "lmstudio" => depth == 2 && is_real_dir(path),
+        "jan" => depth == 1 && is_real_dir(path),
+        "gpt4all" | "whisper" => depth == 1 && is_real_file(path) && has_weight_ext(path),
+        // Torch Hub's checkpoints sit one folder below its root.
+        "torch" => {
+            depth == 2
+                && rel.starts_with("checkpoints")
+                && is_real_file(path)
+                && has_weight_ext(path)
+        }
+        _ => false,
+    }
+}
+
+pub fn recheck(
+    store: &str,
+    path: &Path,
+    item_paths: &[PathBuf],
+    ctx: &GateContext,
+) -> Result<(), Refusal> {
     let env = &ctx.env;
     if store == "weights" {
-        let ok = [&env.cache, &env.data].iter().any(|b| path.starts_with(b))
-            && is_real_file(path)
-            && path
-                .extension()
-                .and_then(|x| x.to_str())
-                .is_some_and(|x| WEIGHT_EXTS.contains(&x));
-        if !ok {
+        let base = [&env.cache, &env.data]
+            .into_iter()
+            .find(|b| path.starts_with(b))
+            .ok_or(Refusal::NotRecognized)?;
+        if !is_real_file(path) || !has_weight_ext(path) {
             return Err(Refusal::NotRecognized);
         }
-        refuse_links(path, &env.home)?;
+        let link_base = if path.starts_with(&env.home) {
+            &env.home
+        } else {
+            base
+        };
+        refuse_links(path, link_base)?;
     } else {
         let root = store_roots(env)
             .into_iter()
@@ -357,24 +405,12 @@ pub fn recheck(store: &str, path: &Path, ctx: &GateContext) -> Result<(), Refusa
             .map(|(_, p)| p)
             .find(|r| path.starts_with(r))
             .ok_or(Refusal::NotRecognized)?;
-        if store == "ollama" {
-            let rel = path
-                .strip_prefix(&root)
-                .map_err(|_| Refusal::NotRecognized)?;
-            let first = rel
-                .components()
-                .next()
-                .map(|c| c.as_os_str().to_string_lossy().into_owned())
-                .unwrap_or_default();
-            let ok = (first == "manifests" && is_real_file(path))
-                || (first == "blobs"
-                    && file_name(path).starts_with("sha256-")
-                    && is_real_file(path));
-            if !ok {
-                return Err(Refusal::NotRecognized);
-            }
+        if path == root {
+            return Err(Refusal::NotRecognized);
         }
-        if path == root || !(is_real_file(path) || is_real_dir(path)) {
+        if store == "ollama" {
+            ollama_path_ok(&root, path, item_paths)?;
+        } else if !store_shape_ok(store, &root, path) {
             return Err(Refusal::NotRecognized);
         }
         refuse_links(path, &root)?;
@@ -384,6 +420,35 @@ pub fn recheck(store: &str, path: &Path, ctx: &GateContext) -> Result<(), Refusa
     }
     if !ctx.in_use.readable || ctx.in_use.touches(path) {
         return Err(Refusal::InUse);
+    }
+    Ok(())
+}
+
+/// An Ollama manifest, or a blob no manifest outside this model uses. A model
+/// pulled after the scan may share a blob that was this model's alone then.
+fn ollama_path_ok(root: &Path, path: &Path, item_paths: &[PathBuf]) -> Result<(), Refusal> {
+    let rel = path
+        .strip_prefix(root)
+        .map_err(|_| Refusal::NotRecognized)?;
+    let first = rel
+        .components()
+        .next()
+        .map(|c| c.as_os_str().to_string_lossy().into_owned())
+        .unwrap_or_default();
+    if first == "manifests" && is_real_file(path) {
+        return Ok(());
+    }
+    let name = file_name(path);
+    let hex = name.strip_prefix("sha256-").ok_or(Refusal::NotRecognized)?;
+    if first != "blobs" || rel.components().count() != 2 || !is_real_file(path) {
+        return Err(Refusal::NotRecognized);
+    }
+    let digest = format!("sha256:{hex}");
+    let shared = ollama_manifests(root)
+        .iter()
+        .any(|(m, _, ds)| !item_paths.contains(m) && ds.contains(&digest));
+    if shared {
+        return Err(Refusal::Changed);
     }
     Ok(())
 }
@@ -412,19 +477,39 @@ mod tests {
         let llama = items.iter().find(|i| i.name == "llama:latest").unwrap();
         assert_eq!(llama.paths.len(), 2);
         assert!(!llama.paths.iter().any(|p| file_name(p).contains(&shared)));
-        let g = GateContext {
-            env: env.clone(),
-            excluded: vec![],
-            added_folders: vec![],
-            app_folders: vec![],
-            in_use: crate::process::InUse {
-                paths: vec![],
-                readable: true,
-            },
-        };
+        let g = GateContext::test(&env);
         for p in &llama.paths {
-            assert!(recheck("ollama", p, &g).is_ok());
+            assert!(recheck("ollama", p, &llama.paths, &g).is_ok());
         }
-        assert!(recheck("ollama", &root.join("id_ed25519"), &g).is_err());
+        assert!(recheck("ollama", &root.join("id_ed25519"), &llama.paths, &g).is_err());
+
+        // A model pulled after the scan shares llama's own blob: it stays.
+        std::fs::create_dir_all(man.join("llama2")).unwrap();
+        std::fs::write(
+            man.join("llama2/latest"),
+            format!(r#"{{"layers":[{{"digest":"sha256:{a}"}}]}}"#),
+        )
+        .unwrap();
+        let blob = root.join(format!("blobs/sha256-{a}"));
+        assert_eq!(
+            recheck("ollama", &blob, &llama.paths, &g),
+            Err(Refusal::Changed)
+        );
+    }
+
+    #[test]
+    fn store_layouts_are_checked() {
+        let t = tempfile::tempdir().unwrap();
+        let env = Env::sandbox(t.path().to_path_buf());
+        let hub = hf_hub(&env);
+        std::fs::create_dir_all(hub.join("models--org--m/snapshots")).unwrap();
+        std::fs::create_dir_all(hub.join("notes")).unwrap();
+        let g = GateContext::test(&env);
+        let m = hub.join("models--org--m");
+        assert!(recheck("huggingface", &m, std::slice::from_ref(&m), &g).is_ok());
+        let deep = hub.join("models--org--m/snapshots");
+        assert!(recheck("huggingface", &deep, std::slice::from_ref(&deep), &g).is_err());
+        let notes = hub.join("notes");
+        assert!(recheck("huggingface", &notes, std::slice::from_ref(&notes), &g).is_err());
     }
 }

@@ -112,34 +112,57 @@ fn must(prog: &str, args: &[&str]) -> String {
     out
 }
 
-fn apt_remove(pkg: &str) {
-    if !is_valid_name(pkg)
-        || PROTECTED_PACKAGES.contains(&pkg)
-        || pkg.starts_with("linux-")
-        || pkg.starts_with("libc")
-    {
-        die("Purge won't remove this package.");
-    }
+fn protected_package(name: &str) -> bool {
+    // "libfoo:amd64" is checked by its name.
+    let name = name.split(':').next().unwrap_or(name);
+    PROTECTED_PACKAGES.contains(&name) || name.starts_with("linux-") || name.starts_with("libc")
+}
+
+/// Essential flag, priority and status, as dpkg has them now.
+fn package_info(pkg: &str) -> (bool, String, String) {
     let info = must(
         "dpkg-query",
-        &["-W", "-f=${Essential}\t${Priority}\t${Status}", pkg],
+        &["-W", "-f=${Essential}\t${Priority}\t${Status}\n", pkg],
     );
-    let cols: Vec<&str> = info.split('\t').collect();
-    if cols.first() == Some(&"yes") || matches!(cols.get(1), Some(&"required") | Some(&"important"))
-    {
+    let line = info.lines().next().unwrap_or("");
+    let cols: Vec<&str> = line.split('\t').collect();
+    (
+        cols.first() == Some(&"yes"),
+        cols.get(1).unwrap_or(&"").to_string(),
+        cols.get(2).unwrap_or(&"").to_string(),
+    )
+}
+
+fn part_of_system(pkg: &str) -> bool {
+    let (essential, priority, _) = package_info(pkg);
+    essential || priority == "required" || priority == "important"
+}
+
+fn apt_remove(pkg: &str) {
+    if !is_valid_name(pkg) || protected_package(pkg) {
+        die("Purge won't remove this package.");
+    }
+    if part_of_system(pkg) {
         die("This package is part of the system.");
     }
-    if !cols.get(2).is_some_and(|s| s.contains("installed")) {
+    if package_info(pkg).2 != "install ok installed" {
         die("This package is not installed.");
     }
-    // Simulate first: refuse when apt would also remove a protected or many packages.
+    // Simulate first: refuse when apt would also take a system package, or
+    // more than a handful of others.
     let sim = must("apt-get", &["-s", "remove", pkg]);
     let removed: Vec<&str> = sim
         .lines()
         .filter_map(|l| l.strip_prefix("Remv "))
         .filter_map(|l| l.split_whitespace().next())
         .collect();
-    if removed.len() > 15 || removed.iter().any(|r| PROTECTED_PACKAGES.contains(r)) {
+    let refuse = removed.len() > 15
+        || removed.iter().any(|r| {
+            protected_package(r)
+                || !r.split(':').next().is_some_and(is_valid_name)
+                || part_of_system(r)
+        });
+    if refuse {
         die(&format!("Removing {pkg} would also remove {} other packages, including system ones. Purge left it alone.", removed.len().saturating_sub(1)));
     }
     must("apt-get", &["remove", "-y", "--no-install-recommends", pkg]);
@@ -235,7 +258,9 @@ fn list_snapshots() -> Vec<Snap> {
             .filter_map(|l| l.split(',').next())
             .filter(|c| is_valid_name(c))
         {
-            let (_, out, _) = run(
+            // Newer Snapper says which snapshot is the default and which is
+            // running; both are kept. Older Snapper lacks those columns.
+            let (code, out, _) = run(
                 "snapper",
                 &[
                     "-c",
@@ -243,23 +268,48 @@ fn list_snapshots() -> Vec<Snap> {
                     "--csvout",
                     "list",
                     "--columns",
-                    "number,date,description",
+                    "number,default,active,date,description",
                 ],
             );
+            let marks = code == 0;
+            let out = if marks {
+                out
+            } else {
+                run(
+                    "snapper",
+                    &[
+                        "-c",
+                        cfg,
+                        "--csvout",
+                        "list",
+                        "--columns",
+                        "number,date,description",
+                    ],
+                )
+                .1
+            };
+            let fields = if marks { 5 } else { 3 };
             let mut snaps: Vec<Snap> = out
                 .lines()
                 .skip(1)
                 .filter_map(|l| {
-                    let c: Vec<&str> = l.splitn(3, ',').collect();
-                    if c.len() < 3 || c[0] == "0" {
+                    let c: Vec<&str> = l.splitn(fields, ',').collect();
+                    if c.len() < fields {
                         return None;
                     }
+                    let num = c[0].trim_end_matches(['*', '+', '-']);
+                    if num == "0" || num.is_empty() || !num.chars().all(|ch| ch.is_ascii_digit()) {
+                        return None;
+                    }
+                    let flagged = |v: &str| matches!(v.trim(), "yes" | "true");
+                    let keep = num != c[0] || (marks && (flagged(c[1]) || flagged(c[2])));
+                    let (date, desc) = if marks { (c[3], c[4]) } else { (c[1], c[2]) };
                     Some(Snap {
                         tool: "snapper",
-                        id: format!("{cfg}:{}", c[0]),
-                        date: c[1].to_string(),
-                        desc: c[2].to_string(),
-                        keep: false,
+                        id: format!("{cfg}:{num}"),
+                        date: date.to_string(),
+                        desc: desc.to_string(),
+                        keep,
                     })
                 })
                 .collect();
@@ -280,7 +330,7 @@ fn snapshot_delete(arg: &str) {
         .find(|s| s.tool == tool_name && s.id == id)
         .unwrap_or_else(|| die("That snapshot is no longer there."));
     if s.keep {
-        die("The newest snapshot is never removed.");
+        die("The newest, default or running snapshot is never removed.");
     }
     match s.tool {
         "timeshift" => {
@@ -308,11 +358,7 @@ fn install_rule(user: &str) {
     {
         die("bad user name");
     }
-    let caller = std::env::var("PKEXEC_UID")
-        .ok()
-        .and_then(|u| u.parse::<u32>().ok())
-        .unwrap_or(u32::MAX);
-    let pw = unsafe { libc::getpwuid(caller) };
+    let pw = unsafe { libc::getpwuid(caller_uid()) };
     if pw.is_null() {
         die("unknown caller");
     }
@@ -368,33 +414,108 @@ fn main() {
     }
 }
 
+/// The caller's user id, from pkexec.
+fn caller_uid() -> u32 {
+    std::env::var("PKEXEC_UID")
+        .ok()
+        .and_then(|u| u.parse::<u32>().ok())
+        .unwrap_or(u32::MAX)
+}
+
+/// Read a file the caller owns, once, without following a link at its end.
+/// What is read is what gets checked and installed: the caller can't swap
+/// the file between the check and the install.
+fn read_callers_file(p: &Path, limit: u64) -> Vec<u8> {
+    use std::io::Read;
+    use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+    let f = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC)
+        .open(p)
+        .unwrap_or_else(|_| die("Refused: not a downloaded Purge update."));
+    let m = f
+        .metadata()
+        .unwrap_or_else(|_| die("Refused: not a downloaded Purge update."));
+    if !m.is_file() || m.uid() != caller_uid() || m.len() > limit {
+        die("Refused: not a downloaded Purge update.");
+    }
+    let mut data = vec![];
+    f.take(limit + 1)
+        .read_to_end(&mut data)
+        .unwrap_or_else(|e| die(&e.to_string()));
+    if data.len() as u64 > limit {
+        die("Refused: not a downloaded Purge update.");
+    }
+    data
+}
+
+/// A fresh folder only root can enter (mkdtemp makes it 0700).
+fn private_dir() -> std::path::PathBuf {
+    use std::os::unix::ffi::OsStrExt;
+    let mut tmpl = *b"/var/cache/purge-update-XXXXXX\0";
+    let p = unsafe { libc::mkdtemp(tmpl.as_mut_ptr().cast()) };
+    if p.is_null() {
+        die("Couldn't make a private folder for the update.");
+    }
+    std::path::PathBuf::from(std::ffi::OsStr::from_bytes(&tmpl[..tmpl.len() - 1]))
+}
+
 /// Install a signed update. The package must sit in the caller's cache folder,
 /// be a regular file owned by the caller, and carry a valid signature from
-/// the key built into Purge; its package name must be Purge's own.
+/// the key built into Purge; its package name must be Purge's own. The bytes
+/// are read once, checked, and installed from a copy only root can reach.
 fn install_update(path: &str) {
     let Some(key) = purge_core::updater::PUBLIC_KEY else {
         die("Updates are off in this build.")
     };
     let p = Path::new(path);
-    let caller = std::env::var("PKEXEC_UID")
-        .ok()
-        .and_then(|u| u.parse::<u32>().ok())
-        .unwrap_or(u32::MAX);
-    use std::os::unix::fs::MetadataExt;
-    let m = std::fs::symlink_metadata(p).unwrap_or_else(|_| die("missing"));
-    let in_cache = p.components().any(|c| c.as_os_str() == ".cache")
-        && p.to_string_lossy().contains("/purge/updates/");
-    if !m.is_file() || m.uid() != caller || !in_cache || p.extension().is_none_or(|e| e != "deb") {
+    let in_cache = p.is_absolute()
+        && p.components().all(|c| {
+            matches!(
+                c,
+                std::path::Component::RootDir | std::path::Component::Normal(_)
+            )
+        })
+        && p.components().any(|c| c.as_os_str() == ".cache")
+        && path.contains("/purge/updates/");
+    if !in_cache || p.extension().is_none_or(|e| e != "deb") {
         die("Refused: not a downloaded Purge update.");
     }
-    let sig = std::fs::read_to_string(p.with_extension("deb.sig"))
-        .unwrap_or_else(|_| die("missing signature"));
-    if let Err(e) = purge_core::updater::verify(p, &sig, key) {
+    let data = read_callers_file(p, 512 * 1024 * 1024);
+    let sig = read_callers_file(&p.with_extension("deb.sig"), 4096);
+    let sig = String::from_utf8(sig).unwrap_or_else(|_| die("bad signature"));
+    if let Err(e) = purge_core::updater::verify_bytes(&data, &sig, key) {
         die(&e);
     }
-    let name = must("dpkg-deb", &["-f", path, "Package"]);
-    if name.trim() != "purge" {
-        die("Refused: not Purge's package.");
+    let dir = private_dir();
+    // `die` exits at once, so the folder is removed by hand on every path.
+    let fail = |msg: &str| -> ! {
+        let _ = std::fs::remove_dir_all(&dir);
+        die(msg)
+    };
+    let copy = dir.join("purge.deb");
+    let written = {
+        use std::io::Write;
+        use std::os::unix::fs::OpenOptionsExt;
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC)
+            .open(&copy)
+            .and_then(|mut f| f.write_all(&data).and_then(|_| f.sync_all()))
+    };
+    if let Err(e) = written {
+        fail(&e.to_string());
     }
-    must("apt-get", &["install", "-y", path]);
+    let copy_s = copy.to_string_lossy().into_owned();
+    let (code, name, _) = run("dpkg-deb", &["-f", &copy_s, "Package"]);
+    if code != 0 || name.trim() != "purge" {
+        fail("Refused: not Purge's package.");
+    }
+    let (code, _, err) = run("apt-get", &["install", "-y", &copy_s]);
+    let _ = std::fs::remove_dir_all(&dir);
+    if code != 0 {
+        die(err.trim().lines().last().unwrap_or("failed"));
+    }
 }

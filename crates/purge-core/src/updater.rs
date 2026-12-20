@@ -105,6 +105,13 @@ pub fn check() -> Result<Option<Release>, String> {
 
 /// Verify `file` against a hex ed25519 signature with the built-in key.
 pub fn verify(file: &Path, sig_hex: &str, key_hex: &str) -> Result<(), String> {
+    let data = std::fs::read(file).map_err(|e| e.to_string())?;
+    verify_bytes(&data, sig_hex, key_hex)
+}
+
+/// Verify bytes already in memory. The admin helper uses this so the bytes it
+/// checks are the bytes it installs.
+pub fn verify_bytes(data: &[u8], sig_hex: &str, key_hex: &str) -> Result<(), String> {
     use ed25519_dalek::{Signature, Verifier, VerifyingKey};
     let key: [u8; 32] = hex::decode(key_hex.trim())
         .map_err(|e| e.to_string())?
@@ -115,8 +122,7 @@ pub fn verify(file: &Path, sig_hex: &str, key_hex: &str) -> Result<(), String> {
         .try_into()
         .map_err(|_| "bad signature")?;
     let vk = VerifyingKey::from_bytes(&key).map_err(|e| e.to_string())?;
-    let data = std::fs::read(file).map_err(|e| e.to_string())?;
-    vk.verify(&data, &Signature::from_bytes(&sig))
+    vk.verify(data, &Signature::from_bytes(&sig))
         .map_err(|_| "The download's signature doesn't match. Purge refused it.".to_string())
 }
 
@@ -175,5 +181,8 @@ mod tests {
         assert!(verify(&f, &sig, &key).is_ok());
         std::fs::write(&f, b"tampered").unwrap();
         assert!(verify(&f, &sig, &key).is_err());
+        assert!(verify_bytes(b"package", &sig, &key).is_ok());
+        assert!(verify_bytes(b"package!", &sig, &key).is_err());
+        assert!(verify_bytes(b"package", "zz", &key).is_err());
     }
 }

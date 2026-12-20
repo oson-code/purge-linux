@@ -2,7 +2,7 @@
 //! application folders, it records the app's names and opens Purge with just
 //! that app's leftovers. Nothing moves without the review in Purge.
 
-use purge_core::scan::apps::{desktop_dirs, discover, App};
+use purge_core::scan::apps::{desktop_dirs, discover, files_gone, App};
 use purge_core::scan::leftovers::write_handoff;
 use purge_core::store::Settings;
 use purge_core::Env;
@@ -70,19 +70,29 @@ fn main() {
         // Let the package manager finish before looking.
         std::thread::sleep(Duration::from_secs(4));
         while fd >= 0 && wait_event(fd, Duration::from_millis(500)) {}
-        let now = discover(&env, &settings.app_folders);
-        let gone: Vec<&App> = known
-            .iter()
+        let mut now = discover(&env, &settings.app_folders);
+        // Missing from the list and its files gone: removed. Missing from the
+        // list only (a package query that failed): still known, not reported.
+        let (gone, kept): (Vec<App>, Vec<App>) = known
+            .into_iter()
             .filter(|a| !now.iter().any(|n| n.id == a.id))
-            .collect();
-        for app in gone {
-            if write_handoff(&env, app).is_ok() {
-                let purge = purge_core::integration::sibling_binary("purge");
-                let _ = std::process::Command::new(purge)
-                    .arg("--review-handoff")
-                    .spawn();
+            .partition(files_gone);
+        let handed = gone
+            .iter()
+            .filter(|app| write_handoff(&env, app).is_ok())
+            .count();
+        // One Purge window reviews them all.
+        if handed > 0 {
+            let purge = purge_core::integration::sibling_binary("purge");
+            if let Ok(mut child) = std::process::Command::new(purge)
+                .arg("--review-handoff")
+                .spawn()
+            {
+                // Reap it in the background so it never lingers as a zombie.
+                std::thread::spawn(move || child.wait());
             }
         }
+        now.extend(kept);
         known = now;
         let fresh = desktop_dirs(&env);
         if fresh != dirs {

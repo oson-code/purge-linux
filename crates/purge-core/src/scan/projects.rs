@@ -253,6 +253,24 @@ pub fn last_activity(root: &Path) -> i64 {
     newest
 }
 
+/// Days without a change after which a project's rebuildable folders count as
+/// Safe to Clean. "Show all" (0) lists every project but keeps the default
+/// threshold for what is Safe, so a project in use is never Safe.
+pub const DEFAULT_STALE_DAYS: u32 = 90;
+
+pub fn safe_after_days(stale_days: u32) -> i64 {
+    if stale_days == 0 {
+        DEFAULT_STALE_DAYS as i64
+    } else {
+        stale_days as i64
+    }
+}
+
+/// Whether the project has had no change for `days`.
+pub fn is_stale(last_activity: i64, days: i64) -> bool {
+    now() - last_activity > days * 86400
+}
+
 pub fn git_busy(root: &Path) -> bool {
     let git = root.join(".git");
     [
@@ -349,10 +367,10 @@ pub fn scan(ctx: &ScanContext, sink: Sink) {
         let last = *activity
             .entry(root.clone())
             .or_insert_with(|| last_activity(&root));
-        let stale = now() - last > stale_days * 86400;
-        if stale_days > 0 && !stale {
+        if stale_days > 0 && !is_stale(last, stale_days) {
             continue;
         }
+        let stale = is_stale(last, safe_after_days(ctx.settings.stale_days));
         let in_home = env.is_in_home(&root)
             && !ctx
                 .settings
@@ -406,7 +424,13 @@ pub fn scan(ctx: &ScanContext, sink: Sink) {
     sized(items, sink);
 }
 
-pub fn recheck(kind: &str, root: &Path, path: &Path, ctx: &GateContext) -> Result<(), Refusal> {
+pub fn recheck(
+    kind: &str,
+    root: &Path,
+    path: &Path,
+    safety: SafetyLevel,
+    ctx: &GateContext,
+) -> Result<(), Refusal> {
     let env = &ctx.env;
     let folder = path
         .strip_prefix(root)
@@ -423,6 +447,13 @@ pub fn recheck(kind: &str, root: &Path, path: &Path, ctx: &GateContext) -> Resul
     }
     if !ctx.in_use.readable || ctx.in_use.touches(root) || git_busy(root) {
         return Err(Refusal::InUse);
+    }
+    // Safe to Clean was earned by being untouched; the list may be old, so
+    // check that it still is.
+    if safety == SafetyLevel::Safe
+        && !is_stale(last_activity(root), safe_after_days(ctx.stale_days))
+    {
+        return Err(Refusal::Changed);
     }
     Ok(())
 }
@@ -528,7 +559,8 @@ pub fn recheck_worktree(path: &Path, ctx: &GateContext) -> Result<(), Refusal> {
     if !ctx.in_use.readable || ctx.in_use.touches(path) {
         return Err(Refusal::InUse);
     }
-    refuse_links(path, &ctx.env.home)
+    let base = link_base(path, &ctx.env, &ctx.added_folders).ok_or(Refusal::NotRecognized)?;
+    refuse_links(path, base)
 }
 
 #[cfg(test)]
@@ -603,16 +635,7 @@ mod tests {
         assert_eq!(items[0].path(), old.join("node_modules"));
         assert_eq!(items[0].safety, SafetyLevel::Safe);
 
-        let g = GateContext {
-            env: env.clone(),
-            excluded: vec![],
-            added_folders: vec![],
-            app_folders: vec![],
-            in_use: InUse {
-                paths: vec![],
-                readable: true,
-            },
-        };
+        let g = GateContext::test(&env);
         assert!(crate::safety::recheck(&items[0], items[0].path(), &g).is_ok());
         let busy = GateContext {
             in_use: InUse {
@@ -625,6 +648,37 @@ mod tests {
             crate::safety::recheck(&items[0], items[0].path(), &busy),
             Err(Refusal::InUse)
         );
+
+        // Worked on since the scan: a Safe item is no longer taken.
+        std::fs::write(old.join("index.js"), "x").unwrap();
+        let g = GateContext::test(&env);
+        assert_eq!(
+            crate::safety::recheck(&items[0], items[0].path(), &g),
+            Err(Refusal::Changed)
+        );
+    }
+
+    #[test]
+    fn show_all_never_makes_a_fresh_project_safe() {
+        let t = tempfile::tempdir().unwrap();
+        let env = Env::sandbox(t.path().to_path_buf());
+        let fresh = env.h("Projects/new-app");
+        std::fs::create_dir_all(fresh.join("node_modules/x")).unwrap();
+        std::fs::write(fresh.join("package.json"), "{}").unwrap();
+        std::fs::write(fresh.join("node_modules/x/i.js"), vec![0u8; 4096]).unwrap();
+        let ctx = ScanContext {
+            env: env.clone(),
+            settings: Settings {
+                stale_days: 0,
+                ..Default::default()
+            },
+        };
+        let items = std::sync::Mutex::new(vec![]);
+        scan(&ctx, &|i| items.lock().unwrap().push(i));
+        let items = items.into_inner().unwrap();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].safety, SafetyLevel::CheckFirst);
+        assert!(!items[0].counts_as_safe_cleanup());
     }
 
     #[test]

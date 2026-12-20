@@ -76,6 +76,34 @@ fn line(item: &Item, outcome: Outcome) -> HistoryLine {
     }
 }
 
+/// `delete_items` for a window that must always learn the clean ended: a
+/// panic inside it becomes a report in which every item is skipped. What
+/// already moved is in the Trash and shows up in the next scan.
+pub fn delete_items_caught(
+    items: &[Item],
+    trigger: Trigger,
+    env: &Env,
+    progress: &dyn Fn(usize, usize, &str),
+) -> Report {
+    let run = std::panic::AssertUnwindSafe(|| delete_items(items, trigger, env, progress));
+    std::panic::catch_unwind(run).unwrap_or_else(|_| {
+        let why =
+            tr("Purge hit an unexpected problem and stopped. Anything it moved is in the Trash.");
+        Report {
+            entry: HistoryEntry {
+                date: crate::fsutil::now(),
+                trigger,
+                freed: 0,
+                lines: items
+                    .iter()
+                    .map(|i| line(i, Outcome::Skipped(why.clone())))
+                    .collect(),
+            },
+            trashed: vec![],
+        }
+    })
+}
+
 /// Remove the items. `progress(done, total, name)` is called before each one.
 pub fn delete_items(
     items: &[Item],
@@ -119,19 +147,6 @@ pub fn delete_items(
         }
         if let crate::model::Rule::App { app_id } = &item.rule {
             app_line.insert(app_id.clone(), lines.len());
-            if let Some(app) = crate::scan::apps::registry()
-                .into_iter()
-                .find(|a| &a.id == app_id)
-            {
-                if !crate::scan::apps::quit_app(&app) {
-                    kept_apps.insert(app_id.clone());
-                    lines.push(line(
-                        item,
-                        Outcome::Skipped(Refusal::Running(app.name.clone()).message()),
-                    ));
-                    continue;
-                }
-            }
         }
         if !item.selectable {
             lines.push(line(
@@ -146,6 +161,22 @@ pub fn delete_items(
                 Outcome::Skipped(tr("Only Safe to Clean items are cleaned automatically.")),
             ));
             continue;
+        }
+        // Only an app that is really about to go is asked to quit.
+        if let crate::model::Rule::App { app_id } = &item.rule {
+            if let Some(app) = crate::scan::apps::registry()
+                .into_iter()
+                .find(|a| &a.id == app_id)
+            {
+                if !crate::scan::apps::quit_app(&app) {
+                    kept_apps.insert(app_id.clone());
+                    lines.push(line(
+                        item,
+                        Outcome::Skipped(Refusal::Running(app.name.clone()).message()),
+                    ));
+                    continue;
+                }
+            }
         }
         match &item.removal {
             Removal::Trash => {
@@ -201,15 +232,25 @@ pub fn delete_items(
                     continue;
                 }
                 let mut moved = 0;
+                let mut moved_size = 0u64;
                 for c in crate::fsutil::children(p) {
+                    if crate::safety::is_excluded(&c, &ctx.excluded)
+                        || crate::safety::holds_excluded(&c, &ctx.excluded)
+                    {
+                        continue;
+                    }
+                    let size = crate::fsutil::disk_size(&c);
                     if let Ok(t) = trash::trash(&c, env) {
                         all_trashed.push(t);
                         moved += 1;
+                        moved_size += size;
                     }
                 }
                 if moved > 0 {
-                    freed += item.size;
-                    lines.push(line(item, Outcome::Trashed));
+                    freed += moved_size;
+                    let mut l = line(item, Outcome::Trashed);
+                    l.size = moved_size;
+                    lines.push(l);
                 } else {
                     lines.push(line(item, Outcome::Skipped(tr("Nothing could be moved."))));
                 }
@@ -278,9 +319,9 @@ pub fn record(env: &Env, report: &Report) {
         return;
     }
     crate::store::History::append(env, report.entry.clone());
-    let mut s = crate::store::Settings::load(env);
-    s.lifetime_freed += report.entry.freed;
-    let _ = s.save(env);
+    if report.entry.freed > 0 {
+        let _ = crate::store::Settings::update(env, |s| s.lifetime_freed += report.entry.freed);
+    }
 }
 
 #[cfg(test)]
@@ -415,5 +456,55 @@ mod tests {
         let r = delete_items(&[item], Trigger::Manual, &env, &|_, _, _| {});
         assert!(matches!(r.entry.lines[0].outcome, Outcome::Skipped(_)));
         assert!(p.exists());
+    }
+
+    #[test]
+    fn an_item_holding_an_excluded_folder_is_refused() {
+        let (_t, env) = env();
+        let p = env.cache.join("thumbnails");
+        let keep = p.join("large");
+        std::fs::create_dir_all(&keep).unwrap();
+        std::fs::write(keep.join("a.png"), b"png").unwrap();
+        let mut s = crate::store::Settings::default();
+        s.exclude(keep.clone(), 0);
+        s.save(&env).unwrap();
+        let item = Item::new(
+            p.clone(),
+            "Thumbnails",
+            Category::AppCaches,
+            Rule::CacheCatalog {
+                key: "thumbnails".into(),
+            },
+        )
+        .with_safety(SafetyLevel::Safe);
+        let r = delete_items(&[item], Trigger::Manual, &env, &|_, _, _| {});
+        assert_eq!(
+            r.entry.lines[0].outcome,
+            Outcome::Skipped(Refusal::HoldsExcluded.message())
+        );
+        assert!(keep.join("a.png").exists());
+    }
+
+    #[test]
+    fn contents_removal_counts_what_moved() {
+        let (_t, env) = env();
+        let p = env.data.join("xorg");
+        std::fs::create_dir_all(&p).unwrap();
+        std::fs::write(p.join("Xorg.0.log"), vec![1u8; 50_000]).unwrap();
+        let item = Item::new(
+            p.clone(),
+            "Xorg logs",
+            Category::AppCaches,
+            Rule::CacheCatalog {
+                key: "xorg-logs".into(),
+            },
+        )
+        .removal(Removal::TrashContents);
+        let mut item = item;
+        item.size = 999_999_999;
+        let r = delete_items(&[item], Trigger::Manual, &env, &|_, _, _| {});
+        assert_eq!(r.entry.lines[0].outcome, Outcome::Trashed);
+        assert!(r.freed() < 999_999_999 && r.freed() > 0);
+        assert!(p.is_dir() && !p.join("Xorg.0.log").exists());
     }
 }

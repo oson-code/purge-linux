@@ -451,7 +451,12 @@ pub fn recheck_old_ide(path: &Path, ctx: &GateContext) -> Result<(), Refusal> {
     if !old_ide_dirs(&ctx.env).iter().any(|p| p == path) {
         return Err(Refusal::NotRecognized);
     }
-    refuse_links(path, &ctx.env.home)
+    let base = if path.starts_with(&ctx.env.home) {
+        &ctx.env.home
+    } else {
+        &ctx.env.data
+    };
+    refuse_links(path, base)
 }
 
 // ---- version managers ----
@@ -479,6 +484,48 @@ fn tool_brand(tool: &str) -> &'static str {
     }
 }
 
+/// The version nvm's `default` alias names. `Some(None)` when there is no
+/// default (or it is the system Node); `None` when the alias can't be
+/// followed, so nothing should be offered.
+fn nvm_default(env: &Env, vers: &[PathBuf]) -> Option<Option<PathBuf>> {
+    let alias_dir = env.h(".nvm/alias");
+    let read = |name: &str| -> Option<String> {
+        if name.is_empty() || name.starts_with('/') || name.split('/').any(|c| c == "..") {
+            return None;
+        }
+        std::fs::read_to_string(alias_dir.join(name))
+            .ok()
+            .map(|t| t.trim().to_string())
+    };
+    let Some(mut alias) = read("default") else {
+        return Some(None);
+    };
+    for _ in 0..6 {
+        let a = alias.trim_start_matches('v');
+        if a.is_empty() || a == "system" {
+            return Some(None);
+        }
+        if a == "node" || a == "stable" {
+            return Some(vers.last().cloned());
+        }
+        if a.starts_with(|c: char| c.is_ascii_digit()) {
+            return vers
+                .iter()
+                .rev()
+                .find(|p| {
+                    let n = file_name(p);
+                    let n = n.trim_start_matches('v');
+                    n == a || n.starts_with(&format!("{a}."))
+                })
+                .cloned()
+                .map(Some);
+        }
+        // lts/*, lts/iron or a name of the user's own: another alias file.
+        alias = read(&alias)?;
+    }
+    None
+}
+
 fn exe_in_use(dir: &Path) -> bool {
     crate::process::processes()
         .iter()
@@ -494,27 +541,14 @@ pub fn old_versions(tool: &str, env: &Env) -> Vec<PathBuf> {
             let mut vers = child_dirs(&root);
             vers.sort_by_key(|p| version_key(&file_name(p)));
             let newest = vers.last().cloned();
-            let alias = std::fs::read_to_string(env.h(".nvm/alias/default"))
-                .unwrap_or_default()
-                .trim()
-                .trim_start_matches('v')
-                .to_string();
-            let default = vers
-                .iter()
-                .rev()
-                .find(|p| {
-                    let n = file_name(p);
-                    let n = n.trim_start_matches('v');
-                    !alias.is_empty() && (n == alias || n.starts_with(&format!("{alias}.")))
-                })
-                .cloned();
-            vers.into_iter()
-                .filter(|p| {
-                    Some(p) != newest.as_ref()
-                        && Some(p) != default.as_ref()
-                        && (!alias.is_empty() || newest.is_some())
-                })
-                .collect()
+            match nvm_default(env, &vers) {
+                // A default Purge can't work out: offer nothing.
+                None => vec![],
+                Some(default) => vers
+                    .into_iter()
+                    .filter(|p| Some(p) != newest.as_ref() && Some(p) != default.as_ref())
+                    .collect(),
+            }
         }
         "pyenv" => {
             let root = env.h(".pyenv/versions");
@@ -533,7 +567,16 @@ pub fn old_versions(tool: &str, env: &Env) -> Vec<PathBuf> {
                 .map(String::from)
                 .collect();
             vers.into_iter()
-                .filter(|p| Some(p) != newest.as_ref() && !global.contains(&file_name(p)))
+                .filter(|p| {
+                    let n = file_name(p);
+                    // "3.11" in the version file means the newest 3.11.x.
+                    let is_global = global
+                        .iter()
+                        .any(|g| n == *g || n.starts_with(&format!("{g}.")));
+                    // pyenv-virtualenv keeps environments inside the version.
+                    let has_envs = !children(&p.join("envs")).is_empty();
+                    Some(p) != newest.as_ref() && !is_global && !has_envs
+                })
                 .collect()
         }
         "rustup" => {
@@ -641,6 +684,38 @@ mod tests {
             .map(|p| file_name(p))
             .collect();
         assert_eq!(old, vec!["v16.20.0", "v18.19.0"]);
+
+        // An lts alias is followed to the version it names.
+        std::fs::create_dir_all(env.h(".nvm/alias/lts")).unwrap();
+        std::fs::write(env.h(".nvm/alias/default"), "lts/*").unwrap();
+        std::fs::write(env.h(".nvm/alias/lts/*"), "lts/iron").unwrap();
+        std::fs::write(env.h(".nvm/alias/lts/iron"), "v20.11.0").unwrap();
+        let old: Vec<String> = old_versions("nvm", &env)
+            .iter()
+            .map(|p| file_name(p))
+            .collect();
+        assert_eq!(old, vec!["v16.20.0", "v18.19.0"]);
+        // One that can't be followed offers nothing.
+        std::fs::write(env.h(".nvm/alias/default"), "lts/hydrogen").unwrap();
+        assert!(old_versions("nvm", &env).is_empty());
+        // "node" is the newest.
+        std::fs::write(env.h(".nvm/alias/default"), "node").unwrap();
+        assert_eq!(old_versions("nvm", &env).len(), 3);
+
+        for v in ["3.10.4", "3.11.2", "3.12.1"] {
+            std::fs::create_dir_all(env.h(".pyenv/versions").join(v).join("bin")).unwrap();
+            std::fs::write(env.h(".pyenv/versions").join(v).join("bin/python"), "").unwrap();
+        }
+        std::fs::write(env.h(".pyenv/version"), "3.11\n").unwrap();
+        std::fs::create_dir_all(env.h(".pyenv/versions/3.10.4/envs/myproject")).unwrap();
+        // 3.11.2 is the global one, 3.10.4 holds a virtualenv, 3.12.1 is newest.
+        assert!(old_versions("pyenv", &env).is_empty());
+        std::fs::remove_dir_all(env.h(".pyenv/versions/3.10.4/envs")).unwrap();
+        let old: Vec<String> = old_versions("pyenv", &env)
+            .iter()
+            .map(|p| file_name(p))
+            .collect();
+        assert_eq!(old, vec!["3.10.4"]);
 
         for v in [
             "cpython-3.11.4-linux-x86_64-gnu",

@@ -101,6 +101,18 @@ pub struct Output {
     pub stderr: String,
 }
 
+/// Read a pipe to the end on its own thread, so a child that writes more than
+/// the pipe holds never blocks waiting for us.
+fn drain<R: std::io::Read + Send + 'static>(pipe: Option<R>) -> std::thread::JoinHandle<Vec<u8>> {
+    std::thread::spawn(move || {
+        let mut buf = vec![];
+        if let Some(mut p) = pipe {
+            let _ = p.read_to_end(&mut buf);
+        }
+        buf
+    })
+}
+
 /// Run a program with argv (no shell) and a timeout. The program is looked up
 /// by `fsutil::which` and always started by its absolute path.
 pub fn run(argv: &[String], timeout: Duration) -> std::io::Result<Output> {
@@ -117,26 +129,30 @@ pub fn run(argv: &[String], timeout: Duration) -> std::io::Result<Output> {
         .stderr(Stdio::piped())
         .env("LC_ALL", "C")
         .spawn()?;
+    let out_reader = drain(child.stdout.take());
+    let err_reader = drain(child.stderr.take());
     let start = Instant::now();
-    loop {
-        if let Some(_status) = child.try_wait()? {
-            break;
+    let status = loop {
+        if let Some(status) = child.try_wait()? {
+            break status;
         }
         if start.elapsed() > timeout {
             let _ = child.kill();
             let _ = child.wait();
+            // A grandchild may still hold the pipes open; don't wait for the readers.
             return Err(std::io::Error::new(
                 std::io::ErrorKind::TimedOut,
                 "timed out",
             ));
         }
         std::thread::sleep(Duration::from_millis(20));
-    }
-    let out = child.wait_with_output()?;
+    };
+    let stdout = out_reader.join().unwrap_or_default();
+    let stderr = err_reader.join().unwrap_or_default();
     Ok(Output {
-        status: out.status.code().unwrap_or(-1),
-        stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
-        stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
+        status: status.code().unwrap_or(-1),
+        stdout: String::from_utf8_lossy(&stdout).into_owned(),
+        stderr: String::from_utf8_lossy(&stderr).into_owned(),
     })
 }
 
@@ -161,4 +177,35 @@ pub fn quit_gracefully(pid: i32, wait: Duration) -> bool {
         std::thread::sleep(Duration::from_millis(100));
     }
     !Path::new(&format!("/proc/{pid}")).exists()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn large_output_does_not_block() {
+        // More than a pipe holds, on both streams.
+        let argv: Vec<String> = [
+            "sh",
+            "-c",
+            "head -c 300000 /dev/zero; head -c 200000 /dev/zero >&2",
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+        let start = Instant::now();
+        let o = run(&argv, Duration::from_secs(20)).unwrap();
+        assert!(start.elapsed() < Duration::from_secs(10));
+        assert_eq!(o.status, 0);
+        assert_eq!(o.stdout.len(), 300_000);
+        assert_eq!(o.stderr.len(), 200_000);
+    }
+
+    #[test]
+    fn times_out() {
+        let argv: Vec<String> = ["sleep", "5"].iter().map(|s| s.to_string()).collect();
+        let e = run(&argv, Duration::from_millis(200)).err().unwrap();
+        assert_eq!(e.kind(), std::io::ErrorKind::TimedOut);
+    }
 }

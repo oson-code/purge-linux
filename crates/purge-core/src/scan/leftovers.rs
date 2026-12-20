@@ -172,11 +172,27 @@ const ID_PREFIX_NEVER: &[&str] = &[
     "io.snapcraft.",
 ];
 
-fn installed_names(env: &Env, apps: &[App]) -> Vec<String> {
+/// Names of everything installed, and whether Flatpak's own list could be
+/// read. Desktop entries the app list hides (NoDisplay, Hidden, OnlyShowIn)
+/// still count: their apps are installed.
+fn installed_names(env: &Env, apps: &[App]) -> (Vec<String>, bool) {
     let mut v: Vec<String> = apps.iter().flat_map(|a| a.names()).collect();
+    for dir in super::apps::desktop_dirs(env) {
+        for f in children(&dir) {
+            if f.extension().is_some_and(|e| e == "desktop") {
+                let n = file_name(&f);
+                v.push(n.trim_end_matches(".desktop").to_lowercase());
+            }
+        }
+    }
+    let mut flatpak_listed = env.sandboxed;
     if !env.sandboxed {
-        if let Some(out) = crate::process::run_ok(&["flatpak", "list", "--columns=application"], 20)
+        if which("flatpak").is_none() {
+            flatpak_listed = false;
+        } else if let Some(out) =
+            crate::process::run_ok(&["flatpak", "list", "--columns=application"], 20)
         {
+            flatpak_listed = true;
             v.extend(out.lines().map(|l| l.trim().to_lowercase()));
         }
         for d in child_dirs(Path::new("/snap")) {
@@ -185,7 +201,7 @@ fn installed_names(env: &Env, apps: &[App]) -> Vec<String> {
     }
     v.sort();
     v.dedup();
-    v
+    (v, flatpak_listed)
 }
 
 fn looks_like_app_id(n: &str) -> bool {
@@ -205,13 +221,14 @@ fn looks_like_app_id(n: &str) -> bool {
 
 /// (path, reason, app name) for every orphan.
 pub fn orphans(env: &Env, apps: &[App]) -> Vec<(PathBuf, &'static str, String)> {
-    let names = installed_names(env, apps);
+    let (names, flatpak_listed) = installed_names(env, apps);
     let installed = |n: &str| {
         names.iter().any(|x| x == &n.to_lowercase()) || (!env.sandboxed && which(n).is_some())
     };
     let mut out = vec![];
-    let can_check_flatpak = env.sandboxed || which("flatpak").is_some();
-    if can_check_flatpak {
+    // Only when Flatpak's list was read: if it failed, every installed
+    // Flatpak's data would look left behind.
+    if flatpak_listed {
         for d in child_dirs(&env.h(".var/app")) {
             let id = file_name(&d);
             if !installed(&id) {
@@ -361,7 +378,16 @@ pub fn clear_handoff(path: &Path) {
 /// The leftovers review for a removed app. Only exact id and Flatpak/Snap
 /// matches inside the home folder arrive ticked; name-only matches do not.
 pub fn removed_app_review(env: &Env, app: &App) -> Vec<Item> {
-    let others = super::apps::registry();
+    // The gate looks the app up when the leftovers move; it is gone from the
+    // app list by then.
+    super::apps::remember_removed(app);
+    // "Kept, still used by …" needs the apps still installed.
+    let mut others = super::apps::registry();
+    if others.is_empty() {
+        let extra = crate::store::Settings::load(env).app_folders;
+        others = discover(env, &extra);
+    }
+    others.retain(|o| o.id != app.id);
     let mut items = super::apps::uninstall_plan(env, app, &others);
     items.remove(0); // the app is already gone
     let strong: Vec<String> = {
@@ -405,5 +431,53 @@ mod tests {
         assert!(!reasons
             .iter()
             .any(|(_, n)| n == "org.freedesktop.thing" || n == "random"));
+    }
+
+    #[test]
+    fn hidden_desktop_entries_still_count_as_installed() {
+        let t = tempfile::tempdir().unwrap();
+        let env = Env::sandbox(t.path().to_path_buf());
+        std::fs::create_dir_all(env.config.join("org.example.Hidden")).unwrap();
+        std::fs::create_dir_all(env.data.join("applications")).unwrap();
+        std::fs::write(
+            env.data.join("applications/org.example.Hidden.desktop"),
+            "[Desktop Entry]\nType=Application\nName=Hidden\nExec=hidden\nNoDisplay=true\n",
+        )
+        .unwrap();
+        let o = orphans(&env, &discover(&env, &[]));
+        assert!(!o.iter().any(|(p, _, _)| p.ends_with("org.example.Hidden")));
+    }
+
+    #[test]
+    fn handed_off_app_leftovers_pass_the_gate() {
+        let t = tempfile::tempdir().unwrap();
+        let env = Env::sandbox(t.path().to_path_buf());
+        let cfg = env.config.join("gone-app");
+        std::fs::create_dir_all(&cfg).unwrap();
+        std::fs::write(cfg.join("settings.ini"), b"x").unwrap();
+        let app = App {
+            id: "gone-app.desktop".into(),
+            name: "Gone App".into(),
+            icon: None,
+            desktop_file: PathBuf::from("/usr/share/applications/gone-app.desktop"),
+            exec: "gone-app".into(),
+            wm_class: None,
+            source: Source::Deb {
+                package: "gone-app".into(),
+                source_package: "gone-app".into(),
+            },
+            size: 0,
+        };
+        let items = removed_app_review(&env, &app);
+        assert!(items.iter().any(|i| i.path() == cfg));
+        let picked: Vec<Item> = items.into_iter().filter(|i| i.path() == cfg).collect();
+        let r = crate::delete::delete_items(
+            &picked,
+            crate::store::Trigger::Uninstall,
+            &env,
+            &|_, _, _| {},
+        );
+        assert_eq!(r.entry.lines[0].outcome, crate::store::Outcome::Trashed);
+        assert!(!cfg.exists());
     }
 }

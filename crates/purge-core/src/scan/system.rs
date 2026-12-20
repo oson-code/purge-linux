@@ -158,7 +158,8 @@ pub fn junk(ctx: &ScanContext, sink: Sink) {
     if which("flatpak").is_some() {
         let unused = unused_flatpak_refs();
         if !unused.is_empty() {
-            let size = flatpak_ref_sizes(&unused);
+            let size: u64 = unused.iter().map(|(_, s)| s).sum();
+            let names: Vec<String> = unused.into_iter().map(|(r, _)| r).collect();
             let mut it = Item::new(
                 PathBuf::new(),
                 tr("Unused Flatpak Runtimes"),
@@ -179,7 +180,10 @@ pub fn junk(ctx: &ScanContext, sink: Sink) {
             .section(tr("System Junk"))
             .icon("brand:flatpak")
             .explain("flatpak-unused")
-            .detail(unused.join(", "));
+            .detail(names.join(", "));
+            it.note = Some(tr(
+                "Flatpak decides which runtimes are unused when it removes them.",
+            ));
             it.paths = vec![];
             it.id = "system:flatpak-unused".into();
             it.size = size;
@@ -200,51 +204,107 @@ pub fn junk(ctx: &ScanContext, sink: Sink) {
     }
 }
 
-/// Refs `flatpak uninstall --unused` would remove. Flatpak asks before it
-/// removes anything; with no input it removes nothing and lists the refs.
-pub fn unused_flatpak_refs() -> Vec<String> {
-    let Some(out) = crate::process::run(
-        &[
-            "flatpak".into(),
-            "uninstall".into(),
-            "--unused".into(),
-            "--assumeno".into(),
-        ],
-        std::time::Duration::from_secs(30),
-    )
-    .ok() else {
+/// Base runtimes no installed app uses, worked out read-only from Flatpak's
+/// own lists: (ref, size). Removal runs `flatpak uninstall --unused`, so
+/// Flatpak makes the final call; this list only says whether there is
+/// anything and roughly how much.
+pub fn unused_flatpak_refs() -> Vec<(String, u64)> {
+    let Some(runtimes) = run_ok(&["flatpak", "list", "--runtime", "--columns=ref,size"], 20) else {
         return vec![];
     };
-    let text = format!("{}\n{}", out.stdout, out.stderr);
-    text.lines()
-        .filter_map(|l| {
-            let cols: Vec<&str> = l.split_whitespace().collect();
-            // "  1. [-] org.freedesktop.Platform.GL.default  23.08  system ..."
-            let i = cols.iter().position(|c| {
-                c.contains('.')
-                    && c.chars().next().is_some_and(|ch| ch.is_ascii_alphabetic())
-                    && c.matches('.').count() >= 2
-            })?;
-            Some(cols[i].to_string())
-        })
-        .collect()
+    let Some(apps) = run_ok(&["flatpak", "list", "--app", "--columns=runtime"], 20) else {
+        return vec![];
+    };
+    let mut pins = String::new();
+    for scope in ["--system", "--user"] {
+        match run_ok(&["flatpak", "pin", scope], 10) {
+            Some(out) => pins.push_str(&out),
+            // Pins unknown: a pinned runtime could be listed, so list none.
+            None => return vec![],
+        }
+    }
+    unused_runtime_refs(&runtimes, &apps, &pins)
 }
 
-fn flatpak_ref_sizes(refs: &[String]) -> u64 {
-    let Some(out) = run_ok(
-        &["flatpak", "list", "--runtime", "--columns=application,size"],
-        20,
-    ) else {
-        return 0;
+/// The base runtime a ref belongs to: `org.gnome.Platform` for itself and
+/// for `org.gnome.Platform.Locale`. Other extensions (graphics drivers,
+/// codecs, themes, app add-ons) are tied to their users only through
+/// metadata, so they are never listed here.
+fn base_runtime(id: &str) -> Option<&str> {
+    let base = [".Locale", ".Debug", ".Docs"]
+        .iter()
+        .find_map(|x| id.strip_suffix(x))
+        .unwrap_or(id);
+    (base.ends_with(".Platform") || base.ends_with(".Sdk")).then_some(base)
+}
+
+/// Whether a `flatpak pin` pattern (`runtime/org.gnome.Sdk/x86_64/45`, may
+/// hold `*`) covers this runtime ref.
+fn pin_matches(pattern: &str, full: &str) -> bool {
+    let parts: Vec<&str> = pattern.split('*').collect();
+    if parts.len() == 1 {
+        return pattern == full || full.starts_with(&format!("{pattern}/"));
+    }
+    let mut rest = full;
+    for (i, part) in parts.iter().enumerate() {
+        if i == 0 {
+            let Some(r) = rest.strip_prefix(part) else {
+                return false;
+            };
+            rest = r;
+        } else if let Some(at) = rest.find(part) {
+            rest = &rest[at + part.len()..];
+        } else {
+            return false;
+        }
+    }
+    parts.last().is_some_and(|l| l.is_empty()) || rest.is_empty()
+}
+
+/// `runtimes`: "ref<TAB>size" lines; `app_runtimes`: one runtime ref per
+/// app; `pins`: `flatpak pin` output.
+pub fn unused_runtime_refs(runtimes: &str, app_runtimes: &str, pins: &str) -> Vec<(String, u64)> {
+    let split = |r: &str| -> Option<(String, String, String)> {
+        let mut it = r.trim().splitn(3, '/');
+        let id = it.next()?.to_string();
+        let arch = it.next()?.to_string();
+        let branch = it.next()?.to_string();
+        (!id.is_empty() && !arch.is_empty() && !branch.is_empty()).then_some((id, arch, branch))
     };
-    out.lines()
+    let used: Vec<(String, String, String)> = app_runtimes
+        .lines()
+        .filter_map(|l| split(l.split('\t').next().unwrap_or("")))
+        .collect();
+    let pins: Vec<&str> = pins
+        .lines()
+        .map(str::trim)
+        .filter(|l| l.starts_with("runtime/"))
+        .collect();
+    runtimes
+        .lines()
         .filter_map(|l| {
-            let (id, size) = l.split_once('\t')?;
-            refs.iter()
-                .any(|r| r == id.trim())
-                .then(|| parse_human_size(&size.replace(['\u{a0}', ' '], "")).unwrap_or(0))
+            let (r, size) = l.split_once('\t').unwrap_or((l, ""));
+            let r = r.trim();
+            let (id, arch, branch) = split(r)?;
+            let base = base_runtime(&id)?;
+            // An app's runtime is its Platform; its Sdk counts as used too.
+            let platform = base
+                .strip_suffix(".Sdk")
+                .map(|b| format!("{b}.Platform"))
+                .unwrap_or_else(|| base.to_string());
+            let in_use = used.iter().any(|(uid, uarch, ubranch)| {
+                *uarch == arch && *ubranch == branch && (*uid == platform || uid == base)
+            });
+            let full = format!("runtime/{r}");
+            let pinned = pins.iter().any(|p| pin_matches(p, &full));
+            (!in_use && !pinned).then(|| {
+                (
+                    r.to_string(),
+                    parse_human_size(&size.replace(['\u{a0}', ' '], "")).unwrap_or(0),
+                )
+            })
         })
-        .sum()
+        .collect()
 }
 
 /// A snapshot row from the helper's `list-snapshots` output:
@@ -346,6 +406,40 @@ mod tests {
         assert_eq!(items.len(), 2);
         assert!(items[0].selectable && !items[1].selectable);
         assert!(!is_valid_name("-rf"));
+        let runtimes = "org.gnome.Platform/x86_64/44\t1.0 GB\n\
+             org.gnome.Platform/x86_64/46\t1.1 GB\n\
+             org.gnome.Platform.Locale/x86_64/46\t20 MB\n\
+             org.gnome.Platform.Locale/x86_64/44\t20 MB\n\
+             org.gnome.Sdk/x86_64/44\t2.0 GB\n\
+             org.gnome.Sdk/x86_64/46\t2.0 GB\n\
+             org.freedesktop.Platform.GL.default/x86_64/23.08\t300 MB\n\
+             org.winehq.Wine.gecko/x86_64/stable-23.08\t200 MB\n\
+             org.kde.WaylandDecoration.QAdwaitaDecorations/x86_64/5.15-23.08\t3 MB\n";
+        let apps = "org.gnome.Platform/x86_64/46\n";
+        let unused = unused_runtime_refs(runtimes, apps, "");
+        let refs: Vec<&str> = unused.iter().map(|(r, _)| r.as_str()).collect();
+        assert_eq!(
+            refs,
+            vec![
+                "org.gnome.Platform/x86_64/44",
+                "org.gnome.Platform.Locale/x86_64/44",
+                "org.gnome.Sdk/x86_64/44",
+            ]
+        );
+        assert!(unused[0].1 >= 1_000_000_000);
+        // A pinned runtime is one Flatpak keeps.
+        let unused = unused_runtime_refs(runtimes, apps, "runtime/org.gnome.Sdk/*/44\n");
+        assert!(!unused.iter().any(|(r, _)| r.starts_with("org.gnome.Sdk")));
+        assert!(pin_matches(
+            "runtime/org.gnome.Sdk",
+            "runtime/org.gnome.Sdk/x86_64/44"
+        ));
+        assert!(!pin_matches(
+            "runtime/org.gnome.Sdk",
+            "runtime/org.gnome.Sdk.Docs/x86_64/44"
+        ));
+        // Nothing listed: nothing offered.
+        assert!(unused_runtime_refs("", "", "").is_empty());
         assert!(is_valid_name("firefox"));
     }
 }
