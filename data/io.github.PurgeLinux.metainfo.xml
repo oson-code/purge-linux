@@ -5,6 +5,9 @@
   <project_license>MIT</project_license>
   <name>Purge</name>
   <summary>Free up your computer. Safely.</summary>
+  <developer id="io.github.purgelinux">
+    <name>Purge for Linux contributors</name>
+  </developer>
   <description>
     <p>A free, open-source app that clears the cache and junk your computer piles up on its own. Files go to the Trash by default, so you can put them back.</p>
     <ul>
