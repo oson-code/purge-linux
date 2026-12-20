@@ -2,3 +2,4 @@
 *.deb
 /build-dir
 /.flatpak-builder
+/dist
