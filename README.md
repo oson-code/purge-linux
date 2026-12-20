@@ -79,17 +79,17 @@ First-run onboarding, a menu bar companion (StatusNotifierItem; on GNOME it need
 
 ## Install
 
-Purge needs **GTK 4.18+** and **libadwaita 1.8+**: Ubuntu 25.10 or newer, Fedora 43 or newer, Debian testing, or a current rolling release. Get the files from the [latest release](../../releases/latest).
+Purge needs **GTK 4.18+** and **libadwaita 1.8+**: Ubuntu 25.10 or newer, Fedora 43 or newer, Debian testing, or a current rolling release. Get the files from the [latest release](../../releases/latest): `amd64` / `x86_64` for most PCs, `arm64` / `aarch64` for 64-bit ARM machines.
 
 ### Ubuntu and Debian (.deb)
 ```sh
-sudo apt install ./purge_0.1.0_amd64.deb
+sudo apt install ./purge_0.1.0_amd64.deb     # or purge_0.1.0_arm64.deb
 ```
 apt pulls in what Purge needs. Updates install the same way, or from inside Purge (Settings → Updates) when the release is signed.
 
 ### Other distributions (.tar.gz)
 ```sh
-tar xzf purge-0.1.0-linux-x86_64.tar.gz
+tar xzf purge-0.1.0-linux-x86_64.tar.gz      # or ...-linux-aarch64.tar.gz
 cd purge-0.1.0-linux-x86_64
 sudo ./install.sh
 ```
@@ -142,12 +142,13 @@ Releases are built and signed on the maintainer's machine, where the signing key
 PURGE_UPDATE_REPO=oson-code/purge-linux \
 PURGE_UPDATE_PUBKEY=$(cat ~/.config/purge-release/public.key) \
 PURGE_SIGNING_KEY=~/.config/purge-release/signing.key \
+PURGE_EXTRA_ARCHES=arm64 \
 ./scripts/build-release.sh
 
 git tag -a v0.1.0 -m "Purge for Linux 0.1.0" && git push origin v0.1.0
 gh release create v0.1.0 dist/* --verify-tag --title "Purge for Linux 0.1.0" --notes-file NOTES.md
 ```
-Every release must be signed with the same key: Purge installs an update only when its `.deb.sig` matches the public key built into the version already installed.
+`PURGE_EXTRA_ARCHES=arm64` adds the arm64 `.deb` and `.tar.gz`, built by `scripts/build-in-docker.sh` in an Ubuntu container that QEMU emulates (Docker needed; slow, up to an hour). Leave it out of a release and people on ARM get no update from inside Purge. Every release must be signed with the same key: Purge installs an update only when its `.deb.sig` matches the public key built into the version already installed.
 
 `.github/workflows/release.yml` builds the same files on GitHub instead. A tag push doesn't start it: run it by hand from the Actions tab with an existing tag. For signed in-app updates, it needs the public key as the repository variable `PURGE_UPDATE_PUBKEY` and the secret key as the repository secret `PURGE_SIGNING_KEY`. Without them, it builds with update checks off.
 
