@@ -10,6 +10,8 @@ name: Release
 # Optional, for signed in-app updates:
 #   repository variable PURGE_UPDATE_PUBKEY  hex public key from `purge-cli keygen`
 #   repository secret   PURGE_SIGNING_KEY    the matching hex secret key
+# Optional, to put the release in the OSONCODE APT repository at once instead of within the hour:
+#   repository secret   APT_REPO_TOKEN       see https://github.com/oson-code/apt#add-a-product
 on:
   workflow_dispatch:
     inputs:
@@ -72,3 +74,13 @@ jobs:
           tag_name: ${{ inputs.tag }}
           files: dist/*
           generate_release_notes: true
+      - name: Update the OSONCODE APT repository
+        env:
+          TOKEN: ${{ secrets.APT_REPO_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "No APT_REPO_TOKEN secret: the APT repository picks this release up within the hour."
+            exit 0
+          fi
+          curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json" \
+            https://api.github.com/repos/oson-code/apt/dispatches -d '{"event_type":"release"}'
