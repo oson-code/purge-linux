@@ -1,4 +1,4 @@
-# Publishes the landing page (web/index.html) on GitHub Pages at https://oson-code.github.io/purge-linux
+# Publishes the landing page (web/index.html) on GitHub Pages at https://purge.osoncode.uz
 # when it, the app icon, the font or the brand icons change on master, or when run by hand from the
 # Actions tab. Set up once, in the repository settings: Pages → Source: GitHub Actions.
 name: Pages
