@@ -81,7 +81,15 @@ First-run onboarding, a menu bar companion (StatusNotifierItem; on GNOME it need
 
 Purge needs **GTK 4.18+** and **libadwaita 1.8+**: Ubuntu 25.10 or newer, Fedora 43 or newer, Debian testing, or a current rolling release. Get the files from the [latest release](../../releases/latest): `amd64` / `x86_64` for most PCs, `arm64` / `aarch64` for 64-bit ARM machines.
 
-### Ubuntu and Debian (.deb)
+### Ubuntu and Debian, from the OSONCODE APT repository
+```sh
+sudo wget -qO /etc/apt/sources.list.d/osoncode.sources https://oson-code.github.io/apt/osoncode.sources
+sudo apt update
+sudo apt install purge
+```
+The repository has the `amd64` and `arm64` packages, and new versions then arrive with `sudo apt upgrade`. It is the one for every OSONCODE app, see [oson-code/apt](https://github.com/oson-code/apt).
+
+### Ubuntu and Debian, from a downloaded .deb
 ```sh
 sudo apt install ./purge_0.1.0_amd64.deb     # or purge_0.1.0_arm64.deb
 ```
@@ -103,7 +111,7 @@ sha256sum -c --ignore-missing SHA256SUMS
 
 ### Uninstall
 - From inside Purge: Settings → Uninstall Purge. It can also move your Purge settings and history to the Trash.
-- .deb: `sudo apt remove purge`
+- .deb: `sudo apt remove purge`. To stop using the APT repository as well: `sudo rm /etc/apt/sources.list.d/osoncode.sources`
 - .tar.gz: `sudo /usr/share/purge/uninstall.sh`
 
 Your settings and history stay in `~/.local/share/purge` until you delete that folder.
@@ -147,9 +155,11 @@ PURGE_EXTRA_ARCHES=arm64 \
 
 git tag -a v0.1.0 -m "Purge for Linux 0.1.0" && git push origin v0.1.0
 gh release create v0.1.0 dist/* --verify-tag --title "Purge for Linux 0.1.0" --notes-file NOTES.md
+gh api repos/oson-code/apt/dispatches -f event_type=release
 ```
+The last command puts the new `.deb` files in the [OSONCODE APT repository](https://github.com/oson-code/apt) at once; without it they appear there within the hour. The repository takes the `.deb` files that the release's `SHA256SUMS` lists, and keeps the last 3 releases.
 `PURGE_EXTRA_ARCHES=arm64` adds the arm64 `.deb` and `.tar.gz`, built by `scripts/build-in-docker.sh` in an Ubuntu container that QEMU emulates (Docker needed; slow, up to an hour). Leave it out of a release and people on ARM get no update from inside Purge. Every release must be signed with the same key: Purge installs an update only when its `.deb.sig` matches the public key built into the version already installed.
 
-`.github/workflows/release.yml` builds the same files on GitHub instead. A tag push doesn't start it: run it by hand from the Actions tab with an existing tag. For signed in-app updates, it needs the public key as the repository variable `PURGE_UPDATE_PUBKEY` and the secret key as the repository secret `PURGE_SIGNING_KEY`. Without them, it builds with update checks off.
+`.github/workflows/release.yml` builds the same files on GitHub instead. A tag push doesn't start it: run it by hand from the Actions tab with an existing tag. For signed in-app updates, it needs the public key as the repository variable `PURGE_UPDATE_PUBKEY` and the secret key as the repository secret `PURGE_SIGNING_KEY`. Without them, it builds with update checks off. With the repository secret `APT_REPO_TOKEN`, it also updates the APT repository at once.
 
 MIT License. Onest font under the SIL Open Font License; brand icons from Simple Icons (CC0).
