@@ -1,0 +1,539 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Purge for Linux: free up your computer, safely</title>
+<meta name="description" content="A free, open-source GNOME app that clears the caches, build folders and leftovers your Linux computer piles up on its own. Files go to the Trash, so you can put them back.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://oson-code.github.io/purge-linux/">
+<meta property="og:title" content="Purge for Linux">
+<meta property="og:description" content="Free up your computer. Safely. Caches, developer junk, large files and app leftovers, with a safety label on every item.">
+<meta property="og:image" content="https://oson-code.github.io/purge-linux/icon.png">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="preload" href="fonts/OnestText.ttf" as="font" type="font/ttf" crossorigin>
+<style>
+@font-face {
+  font-family: "Onest";
+  src: url("fonts/OnestText.ttf") format("truetype");
+  font-weight: 100 900;
+  font-display: swap;
+}
+/* The app's design tokens (crates/purge-gtk/src/style.css): warm graphite neutrals,
+   status colours by job, and the Overview bar's category colours. */
+:root {
+  --bg: #f6f5f3;
+  --bg-alt: #efedea;
+  --surface: #ffffff;
+  --surface-hover: #f4f2ef;
+  --text: #2e2d2b;
+  --muted: #64625e;
+  --faint: #85827c;
+  --line: #e6e3df;
+  --line-strong: #d5d2cd;
+  --action: #353431;
+  --on-action: #ffffff;
+  --safe-text: #1f7a35;
+  --safe-fill: #e6f4ea;
+  --check-text: #8a5300;
+  --check-fill: #faeeda;
+  --c-caches: #0072b2;
+  --c-dev: #e69f00;
+  --c-large: #cc79a7;
+  --c-apps: #009e73;
+  --c-leftovers: #d55e00;
+  --c-else: #a8a49d;
+  --c-free: #e6e3df;
+  --code-bg: #232220;
+  --code-text: #ecebe8;
+  --shadow: 0 1px 2px rgba(46, 45, 43, 0.06), 0 12px 32px rgba(46, 45, 43, 0.10);
+  --radius: 14px;
+  --font: "Onest", ui-sans-serif, system-ui, "Cantarell", "Ubuntu", "Segoe UI", sans-serif;
+  --mono: ui-monospace, "Ubuntu Mono", "DejaVu Sans Mono", "SFMono-Regular", Menlo, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #171615;
+    --bg-alt: #1e1d1c;
+    --surface: #1e1d1c;
+    --surface-hover: #2a2927;
+    --text: #eceae6;
+    --muted: #a6a39d;
+    --faint: #807d78;
+    --line: #302f2d;
+    --line-strong: #3d3b38;
+    --action: #eceae6;
+    --on-action: #171615;
+    --safe-text: #5fd36b;
+    --safe-fill: #1b2e22;
+    --check-text: #f2b84b;
+    --check-fill: #332910;
+    --c-free: #302f2d;
+    --code-bg: #0f0e0e;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 14px 36px rgba(0, 0, 0, 0.4);
+    color-scheme: dark;
+  }
+  .alt { background: #1b1a19; }
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.6 var(--font);
+  -webkit-font-smoothing: antialiased;
+}
+a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+a:hover { color: var(--muted); }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 16px; }
+@media (min-width: 720px) { .wrap { padding: 0 32px; } }
+.num { font-feature-settings: "tnum"; }
+
+/* Navigation */
+.nav { position: sticky; top: 0; z-index: 10; border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(10px); }
+.nav .wrap { display: flex; align-items: center; justify-content: space-between; height: 60px; gap: 16px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 650; text-decoration: none; }
+.brand img { width: 32px; height: 32px; }
+.nav-links { display: flex; gap: 22px; align-items: center; font-size: 15px; }
+.nav-links a { color: var(--muted); text-decoration: none; }
+.nav-links a:hover { color: var(--text); }
+@media (max-width: 600px) { .nav-links .hide-sm { display: none; } }
+
+/* Hero */
+.hero { padding: 64px 0 80px; }
+.hero .wrap { display: grid; gap: 48px; align-items: center; }
+@media (min-width: 960px) { .hero .wrap { grid-template-columns: 0.85fr 1.15fr; } }
+.eyebrow { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; letter-spacing: 0.2px;
+  color: var(--safe-text); background: var(--safe-fill); padding: 4px 12px; border-radius: 999px; }
+h1, h2 { text-wrap: balance; }
+h1 { font-size: clamp(38px, 5.6vw, 60px); line-height: 1.04; letter-spacing: -0.025em; margin: 18px 0 20px; font-weight: 700; }
+h1 em { font-style: normal; color: var(--safe-text); }
+.lede { font-size: 19px; color: var(--muted); max-width: 32em; margin: 0 0 28px; }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.btn { display: inline-flex; align-items: center; gap: 8px; padding: 12px 20px; border-radius: 10px; font-weight: 600;
+  font-size: 15px; text-decoration: none; border: 1px solid transparent; transition: background .15s, border-color .15s, opacity .15s; }
+.btn-primary { background: var(--action); color: var(--on-action); }
+.btn-primary:hover { color: var(--on-action); opacity: .88; }
+.btn-ghost { border-color: var(--line-strong); background: var(--surface); }
+.btn-ghost:hover { color: var(--text); border-color: var(--faint); }
+.fine { margin-top: 18px; font-size: 14px; color: var(--muted); }
+
+/* Hero illustration: the Purge window on the Overview */
+.app { background: var(--bg); border: 1px solid var(--line-strong); border-radius: var(--radius); box-shadow: var(--shadow);
+  overflow: hidden; font-size: 13px; user-select: none; }
+.app-bar { display: grid; grid-template-columns: 150px 1fr; height: 44px; border-bottom: 1px solid var(--line); }
+.app-bar .t { display: flex; align-items: center; padding: 0 14px; font-weight: 650; gap: 8px; border-right: 1px solid var(--line); }
+.app-bar .t img { width: 18px; height: 18px; }
+.app-bar .ctl { display: flex; justify-content: flex-end; align-items: center; padding: 0 12px; }
+.app-bar .x { width: 22px; height: 22px; border-radius: 50%; background: var(--bg-alt); display: grid; place-items: center; color: var(--muted); font-size: 13px; line-height: 1; }
+.app-body { display: grid; grid-template-columns: 150px 1fr; }
+.side { padding: 8px; border-right: 1px solid var(--line); display: grid; gap: 2px; align-content: start; }
+.side div { display: flex; align-items: center; gap: 9px; padding: 7px 9px; border-radius: 8px; color: var(--text); white-space: nowrap; }
+.side div.on { background: var(--surface-hover); font-weight: 600; }
+.side i { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.pane { padding: 16px 18px 18px; display: grid; gap: 12px; min-width: 0; }
+.pane-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pane-head .ttl { margin-right: auto; }
+.pane-head b { display: block; font-size: 18px; font-weight: 650; line-height: 1.2; }
+.pane-head small { color: var(--muted); font-size: 12px; }
+.mini { padding: 6px 11px; border-radius: 8px; font-weight: 600; font-size: 12.5px; background: var(--bg-alt); white-space: nowrap; }
+.mini.primary { background: var(--action); color: var(--on-action); }
+/* Where the window is too narrow for both buttons, keep the primary one, as the app does. */
+@media (max-width: 640px), (min-width: 960px) and (max-width: 1179px) { .pane-head .mini:not(.primary) { display: none; } }
+.disk { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: grid; gap: 10px; }
+.disk .fig { font-weight: 600; }
+.disk .fig span { color: var(--muted); font-weight: 500; }
+.bar { display: flex; height: 26px; border-radius: 7px; overflow: hidden; gap: 2px; background: var(--surface); }
+.bar i { display: block; min-width: 3px; }
+.cats { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.cats div { display: grid; grid-template-columns: 12px 1fr auto 38px; gap: 10px; align-items: center; padding: 8px 14px; border-top: 1px solid var(--line); }
+.cats div:first-child { border-top: 0; }
+.cats i { width: 10px; height: 10px; border-radius: 3px; }
+.cats .sz { font-weight: 600; text-align: right; }
+.cats .pc { color: var(--muted); text-align: right; }
+@media (max-width: 640px) {
+  .app-bar, .app-body { grid-template-columns: 1fr; }
+  .side, .app-bar .t { display: none; }
+  .app-bar .ctl { justify-content: space-between; }
+  .app-bar .ctl::before { content: "Purge"; font-weight: 650; }
+}
+
+/* Sections */
+section { padding: 80px 0; }
+@media (max-width: 600px) { section { padding: 56px 0; } .hero { padding: 40px 0 56px; } }
+.alt { background: var(--bg-alt); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+h2 { font-size: clamp(28px, 3.6vw, 38px); letter-spacing: -0.018em; line-height: 1.15; margin: 0 0 12px; font-weight: 700; }
+.section-lede { color: var(--muted); font-size: 17px; max-width: 40em; margin: 0 0 40px; }
+
+.grid { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; }
+.card h3 { font-size: 18px; margin: 14px 0 6px; font-weight: 650; }
+.card p { margin: 0; color: var(--muted); font-size: 15px; }
+.card ul { margin: 10px 0 0; padding-left: 18px; color: var(--muted); font-size: 15px; }
+.card li + li { margin-top: 4px; }
+.chip { width: 40px; height: 40px; border-radius: 11px; display: grid; place-items: center; color: #fff; }
+.chip svg { width: 21px; height: 21px; }
+
+/* Safety */
+.split { display: grid; gap: 40px; align-items: start; }
+@media (min-width: 960px) { .split { grid-template-columns: 1fr 1fr; gap: 56px; } }
+.rules { display: grid; gap: 22px; margin: 0; padding: 0; list-style: none; }
+.rules li { display: grid; grid-template-columns: 30px 1fr; gap: 14px; }
+.rules .tick { width: 30px; height: 30px; border-radius: 50%; background: var(--safe-fill); color: var(--safe-text); display: grid; place-items: center; }
+.rules .tick svg { width: 16px; height: 16px; }
+.rules b { display: block; font-size: 16.5px; margin-bottom: 2px; }
+.rules span { color: var(--muted); font-size: 15px; }
+.list { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; font-size: 14px; }
+.list-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+.list-head b { font-size: 15px; }
+.tabs { display: flex; gap: 4px; font-size: 12.5px; font-weight: 600; }
+.tabs span { padding: 4px 10px; border-radius: 999px; color: var(--muted); }
+.tabs span.on { background: var(--bg-alt); color: var(--text); }
+.item { display: grid; grid-template-columns: 18px 22px 1fr auto auto; gap: 12px; align-items: center; padding: 12px 18px; border-top: 1px solid var(--line); }
+.item:first-of-type { border-top: 0; }
+.box { width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid var(--line-strong); }
+.box.on { background: var(--action); border-color: var(--action); position: relative; }
+.box.on::after { content: ""; position: absolute; left: 5.5px; top: 2px; width: 4px; height: 9px; border: solid var(--on-action); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.item img { width: 20px; height: 20px; }
+.item .nm { min-width: 0; }
+.item .nm b { display: block; font-weight: 600; }
+.item .nm small { display: block; color: var(--muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.item .sz { font-weight: 600; text-align: right; }
+.tag { font-size: 11.5px; font-weight: 650; padding: 3px 9px; border-radius: 999px; white-space: nowrap; letter-spacing: 0.2px; }
+.tag.safe { color: var(--safe-text); background: var(--safe-fill); }
+.tag.check { color: var(--check-text); background: var(--check-fill); }
+.why { margin: 0 18px 14px 70px; padding: 10px 12px; border-radius: 9px; background: var(--bg-alt); color: var(--muted); font-size: 13px; }
+.why b { color: var(--text); }
+.list-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 18px; border-top: 1px solid var(--line); background: var(--bg); }
+.list-foot span { color: var(--muted); font-size: 13px; }
+@media (max-width: 520px) {
+  .item { grid-template-columns: 18px 20px 1fr auto; }
+  .item .tag { grid-column: 3; justify-self: start; }
+  .item .sz { grid-row: 1; grid-column: 4; }
+  .why { margin-left: 18px; }
+}
+
+/* Developers */
+.dev { display: grid; gap: 18px; }
+@media (min-width: 960px) { .dev { grid-template-columns: 1.15fr 1fr; } }
+.tools { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.tools span { font-size: 13.5px; padding: 4px 11px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); }
+.tools span.more { color: var(--muted); border-style: dashed; }
+.code { position: relative; margin: 14px 0 0; background: var(--code-bg); color: var(--code-text); border-radius: 10px;
+  padding: 16px; font: 13.5px/1.75 var(--mono); overflow-x: auto; white-space: pre; }
+.code .p { color: #8fd19a; user-select: none; }
+.code .c { color: #8e8b85; }
+.copy { position: absolute; top: 8px; right: 8px; font: 600 12px var(--font); color: var(--code-text); background: rgba(255,255,255,.1);
+  border: 1px solid rgba(255,255,255,.16); border-radius: 7px; padding: 4px 10px; cursor: pointer; }
+.copy:hover { background: rgba(255,255,255,.18); }
+
+/* Mac to Linux */
+.map { display: grid; gap: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.map div { display: grid; grid-template-columns: 1fr 28px 1fr; gap: 12px; align-items: center; padding: 12px 20px; border-top: 1px solid var(--line); font-size: 15px; }
+.map div:first-child { border-top: 0; font-size: 12.5px; font-weight: 650; letter-spacing: 0.4px; text-transform: uppercase; color: var(--faint); }
+.map span:first-child { color: var(--muted); }
+.map .to { color: var(--faint); text-align: center; }
+@media (max-width: 560px) { .map div { grid-template-columns: 1fr; gap: 2px; } .map .to { display: none; } .map div:first-child { display: none; } }
+
+/* Install */
+.steps { display: grid; gap: 18px; }
+@media (min-width: 960px) { .steps { grid-template-columns: 1.35fr 1fr; } }
+.pill { display: inline-block; font-size: 12px; font-weight: 650; color: var(--safe-text); background: var(--safe-fill);
+  padding: 2px 10px; border-radius: 999px; margin-left: 8px; vertical-align: 2px; }
+.card .note { margin-top: 12px; font-size: 14px; }
+.card code { font: 0.88em var(--mono); background: var(--bg-alt); border: 1px solid var(--line); padding: 1px 6px; border-radius: 5px; overflow-wrap: anywhere; }
+.card a { font-weight: 600; }
+.more-cards { display: grid; gap: 18px; }
+kbd { font: 600 12.5px var(--font); padding: 2px 7px; border-radius: 6px; border: 1px solid var(--line-strong); border-bottom-width: 2px; background: var(--bg); white-space: nowrap; }
+
+footer { padding: 40px 0 56px; color: var(--muted); font-size: 14px; border-top: 1px solid var(--line); }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 10px 28px; justify-content: space-between; }
+footer p { margin: 0; }
+</style>
+</head>
+<body>
+
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="#top"><img src="icon.svg" alt="" width="32" height="32">Purge for Linux</a>
+    <nav class="nav-links">
+      <a class="hide-sm" href="#features">Features</a>
+      <a class="hide-sm" href="#safety">Safety</a>
+      <a class="hide-sm" href="#developers">Developers</a>
+      <a href="#install">Install</a>
+      <a href="https://github.com/oson-code/purge-linux">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero">
+    <div class="wrap">
+      <div>
+        <span class="eyebrow">Free and open source · MIT</span>
+        <h1>Free up your computer. <em>Safely.</em></h1>
+        <p class="lede">Purge finds the caches, build folders and app leftovers your computer piles up on its own,
+          says in plain words what each one is, and moves it to the Trash, so you can put it back.</p>
+        <div class="actions">
+          <a class="btn btn-primary" href="#install">Install on Ubuntu</a>
+          <a class="btn btn-ghost" href="https://github.com/oson-code/purge-linux">View source</a>
+        </div>
+        <p class="fine">A GNOME app in GTK 4 and libadwaita · Ubuntu 25.10+, Fedora 43+, Debian testing · Intel/AMD and ARM, 64-bit</p>
+      </div>
+
+      <div class="app" role="img" aria-label="The Purge window on the Overview: one bar for the whole disk, split into App Caches, Dev Tools, Large Files, Apps, Leftovers, everything else and free space">
+        <div class="app-bar" aria-hidden="true">
+          <div class="t"><img src="icon.svg" alt="">Purge</div>
+          <div class="ctl"><span class="x">✕</span></div>
+        </div>
+        <div class="app-body" aria-hidden="true">
+          <div class="side">
+            <div class="on"><i style="background:var(--text)"></i>Overview</div>
+            <div><i style="background:var(--c-caches)"></i>App Caches</div>
+            <div><i style="background:var(--c-dev)"></i>Dev Tools</div>
+            <div><i style="background:var(--c-large)"></i>Large Files</div>
+            <div><i style="background:var(--c-apps)"></i>App Uninstaller</div>
+          </div>
+          <div class="pane">
+            <div class="pane-head">
+              <div class="ttl"><b>Overview</b><small>Scanned just now</small></div>
+              <span class="mini">Scan Everything</span>
+              <span class="mini primary">Clean Safe Items</span>
+            </div>
+            <div class="disk">
+              <div class="fig num">389 GB used <span>· 123 GB free · 512 GB</span></div>
+              <div class="bar">
+                <i style="flex:3.6;background:var(--c-caches)"></i>
+                <i style="flex:8.1;background:var(--c-dev)"></i>
+                <i style="flex:12.5;background:var(--c-large)"></i>
+                <i style="flex:4.5;background:var(--c-apps)"></i>
+                <i style="flex:0.7;background:var(--c-leftovers)"></i>
+                <i style="flex:46.6;background:var(--c-else)"></i>
+                <i style="flex:24;background:var(--c-free)"></i>
+              </div>
+            </div>
+            <div class="cats num">
+              <div><i style="background:var(--c-caches)"></i><span>App Caches</span><span class="sz">18.6 GB</span><span class="pc">4%</span></div>
+              <div><i style="background:var(--c-dev)"></i><span>Dev Tools</span><span class="sz">41.3 GB</span><span class="pc">8%</span></div>
+              <div><i style="background:var(--c-large)"></i><span>Large Files</span><span class="sz">64.2 GB</span><span class="pc">13%</span></div>
+              <div><i style="background:var(--c-apps)"></i><span>Apps</span><span class="sz">22.9 GB</span><span class="pc">4%</span></div>
+              <div><i style="background:var(--c-leftovers)"></i><span>Leftovers</span><span class="sz">3.4 GB</span><span class="pc">1%</span></div>
+              <div><i style="background:var(--c-else)"></i><span>Everything else</span><span class="sz">238.6 GB</span><span class="pc">47%</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="features" class="alt">
+    <div class="wrap">
+      <h2>See where your space went</h2>
+      <p class="section-lede">One scan covers the whole disk. Each category gets its own tab, and results stream in as they are found.</p>
+      <div class="grid">
+        <div class="card">
+          <div class="chip" style="background:var(--action);color:var(--on-action)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="9" width="18" height="6" rx="2"/><path d="M9 9v6M14 9v6"/></svg></div>
+          <h3>Overview</h3>
+          <p>One bar for the whole disk, read from the volume itself. <b>Everything else</b> opens a treemap of the biggest folders, and <b>Hidden in System</b> covers APT downloads, the journal, old Snap revisions, unused Flatpak runtimes and Timeshift or Snapper snapshots.</p>
+        </div>
+        <div class="card">
+          <div class="chip" style="background:var(--c-caches)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg></div>
+          <h3>App Caches</h3>
+          <p>Browsers and Electron apps, Flatpak and Snap app caches, thumbnails, shader caches, Steam's shader and web caches, Telegram's media cache, unfinished downloads and crash reports. Each row has a friendly name, an icon and an explanation.</p>
+        </div>
+        <div class="card">
+          <div class="chip" style="background:var(--c-dev)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 4l-3 16"/></svg></div>
+          <h3>Dev Tools</h3>
+          <p>Package manager and build caches, older toolchain versions, Android emulators and SDK images, stale <code>node_modules</code> and <code>target</code> folders, and orphaned Git worktrees.</p>
+        </div>
+        <div class="card">
+          <div class="chip" style="background:var(--c-large)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg></div>
+          <h3>Large Files</h3>
+          <p>Big files in your folders, with filters and search. <b>Duplicates</b> keeps one copy of every set. Virtual machines and local AI models from Ollama, Hugging Face, LM Studio and more.</p>
+        </div>
+        <div class="card">
+          <div class="chip" style="background:var(--c-apps)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M15 15l5 5M20 15l-5 5"/></svg></div>
+          <h3>App Uninstaller</h3>
+          <p>APT, Flatpak, Snap and AppImage apps, removed with their leftovers in <code>~/.config</code>, <code>~/.local</code>, autostart and icons. Core desktop packages are never offered.</p>
+        </div>
+        <div class="card">
+          <div class="chip" style="background:var(--c-leftovers)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8v4l3 2"/><circle cx="12" cy="12" r="9"/></svg></div>
+          <h3>Leftovers and schedules</h3>
+          <p>Folders of apps you already removed, and command-line tools from pipx, Cargo, npm or install scripts. A weekly or monthly reminder tells you when a clean is due.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="safety">
+    <div class="wrap split">
+      <div>
+        <h2>Careful with your files</h2>
+        <p class="section-lede">Cleaning tools earn trust slowly. Purge keeps the Mac app's safety rules, and adds Linux ones.</p>
+        <ul class="rules">
+          <li><span class="tick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
+            <div><b>The Trash first</b><span>Files go to the Trash, so you can put them back. Purge never empties the Trash for you.</span></div></li>
+          <li><span class="tick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
+            <div><b>A label and a reason on every row</b><span><b style="display:inline;font-size:inherit;color:var(--safe-text)">Safe to Clean</b> is a known cache or something that rebuilds itself. <b style="display:inline;font-size:inherit;color:var(--check-text)">Check First</b> may be safe but could cost you time. The ⓘ button says why.</span></div></li>
+          <li><span class="tick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
+            <div><b>Checked again before anything moves</b><span>Each removal re-runs the rule that listed the item, from disk, right before it moves. A path behind a link is refused.</span></div></li>
+          <li><span class="tick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
+            <div><b>Hands off work in progress</b><span>A project a terminal or dev server is working in, or where Git holds a lock, never appears. A running app is asked to quit, gracefully, and stays installed if it won't.</span></div></li>
+          <li><span class="tick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
+            <div><b>Nothing permanent behind your back</b><span>Anything removed for good is never Safe to Clean, so Clean Safe Items and scheduled cleans only ever use the Trash. Scheduled cleans wait until you open Purge.</span></div></li>
+        </ul>
+      </div>
+
+      <div class="list" role="img" aria-label="Rows in Purge's Dev Tools tab: the npm and Yarn caches marked Safe to Clean, Go module cache marked Check First with its explanation open">
+        <div class="list-head" aria-hidden="true">
+          <b>Dev Tools</b>
+          <div class="tabs"><span class="on">All</span><span>Safe to Clean</span><span>Check First</span></div>
+        </div>
+        <div aria-hidden="true">
+          <div class="item">
+            <span class="box on"></span><img src="brands/npm.svg" alt="">
+            <div class="nm"><b>npm Cache</b><small>~/.npm/_cacache</small></div>
+            <span class="tag safe">Safe to Clean</span><span class="sz num">3.4 GB</span>
+          </div>
+          <div class="item">
+            <span class="box on"></span><img src="brands/yarn.svg" alt="">
+            <div class="nm"><b>Yarn Cache</b><small>~/.cache/yarn</small></div>
+            <span class="tag safe">Safe to Clean</span><span class="sz num">2.1 GB</span>
+          </div>
+          <div class="item">
+            <span class="box"></span><img src="brands/go.svg" alt="">
+            <div class="nm"><b>Go Module Cache</b><small>~/go/pkg/mod</small></div>
+            <span class="tag check">Check First</span><span class="sz num">5.8 GB</span>
+          </div>
+          <p class="why"><b>ⓘ</b> Every Go module your projects downloaded. go build fetches them again; offline builds will fail until then.</p>
+          <div class="item">
+            <span class="box"></span><img src="brands/apachemaven.svg" alt="">
+            <div class="nm"><b>Maven Repository</b><small>~/.m2/repository</small></div>
+            <span class="tag check">Check First</span><span class="sz num">2.7 GB</span>
+          </div>
+        </div>
+        <div class="list-foot" aria-hidden="true">
+          <span class="num">2 selected · 5.5 GB</span>
+          <span class="mini primary">Clean Selected</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="developers" class="alt">
+    <div class="wrap">
+      <h2>Made for developer machines</h2>
+      <p class="section-lede">Build caches and forgotten projects are often the biggest win. Purge knows where dozens of tools keep theirs.</p>
+      <div class="dev">
+        <div class="card">
+          <h3 style="margin-top:0">Caches and old versions</h3>
+          <p>Global caches, and toolchain versions that are not the default, not pinned, not the newest and not running.</p>
+          <div class="tools">
+            <span>npm</span><span>pnpm</span><span>Yarn</span><span>Bun</span><span>Deno</span><span>pip</span><span>uv</span><span>Poetry</span>
+            <span>Cargo</span><span>sccache</span><span>Go</span><span>Gradle</span><span>Maven</span><span>sbt</span><span>Flutter</span><span>Composer</span>
+            <span>RubyGems</span><span>NuGet</span><span>Terraform</span><span>Bazel</span><span>JetBrains</span><span>VS Code</span><span>Cursor</span>
+            <span>Playwright</span><span>Docker build cache</span><span>nvm</span><span>pyenv</span><span>rustup</span><span>Android SDK</span><span class="more">and more</span>
+          </div>
+          <p class="note" style="margin-top:18px">Project folders such as <code>node_modules</code>, <code>.venv</code> and <code>target</code> are grouped by project, and count as stale after the time you pick, measured from the last change anywhere in the project, Git included. Worktrees left by Cursor, Codex, Conductor and Claude Code show up once their repository no longer lists them.</p>
+        </div>
+        <div class="card">
+          <h3 style="margin-top:0">From the terminal</h3>
+          <p><code>purge-cli</code> runs the same scans and safety checks, for scripts and servers.</p>
+<pre class="code"><button class="copy" type="button">Copy</button><span class="p">$ </span>purge-cli scan dev --json
+<span class="p">$ </span>purge-cli clean-safe --dry-run
+<span class="p">$ </span>purge-cli uninstall &lt;app&gt;
+<span class="p">$ </span>purge-cli history</pre>
+          <p class="note">In GNOME, search for <b>Scan for Junk</b> or <b>Uninstall</b> plus an app name from the Activities overview.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="mac">
+    <div class="wrap split">
+      <div>
+        <h2>Coming from Purge for Mac?</h2>
+        <p class="section-lede" style="margin-bottom:0">The same features and safety rules, done the Linux way where macOS has its own.
+          Purge for Linux is a rebuild in Rust of <a href="https://github.com/jithin-sabu/purge-app">Purge for Mac</a> by Jithin Sabu,
+          in English, Russian, Simplified Chinese and Turkish.</p>
+      </div>
+      <div class="map">
+        <div><span>On the Mac</span><span class="to"></span><span>On Linux</span></div>
+        <div><span>~/Library/Caches</span><span class="to">→</span><span>XDG, Flatpak and Snap caches</span></div>
+        <div><span>iOS Simulators</span><span class="to">→</span><span>Android emulators and SDK</span></div>
+        <div><span>Time Machine snapshots</span><span class="to">→</span><span>Timeshift and Snapper</span></div>
+        <div><span>Homebrew cask uninstall</span><span class="to">→</span><span>APT, Flatpak and Snap</span></div>
+        <div><span>Finder Services</span><span class="to">→</span><span>Nautilus right-click menu</span></div>
+        <div><span>Spotlight and Shortcuts</span><span class="to">→</span><span>GNOME search and purge-cli</span></div>
+        <div><span>Sparkle updates</span><span class="to">→</span><span>Signed .deb updates</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="install" class="alt">
+    <div class="wrap">
+      <h2>Install</h2>
+      <p class="section-lede">Purge needs GTK 4.18 and libadwaita 1.8 or newer: Ubuntu 25.10 or newer, Fedora 43 or newer, Debian testing, or a current rolling release.</p>
+      <div class="steps">
+        <div class="card">
+          <h3 style="margin-top:0">From the APT repository <span class="pill">Recommended</span></h3>
+          <p>Ubuntu and Debian, on 64-bit Intel/AMD or ARM: apt picks the right package, and new versions arrive with your system updates.</p>
+<pre class="code"><button class="copy" type="button">Copy</button><span class="p">$ </span>sudo wget -qO /etc/apt/sources.list.d/osoncode.sources \
+    https://oson-code.github.io/apt/osoncode.sources
+<span class="p">$ </span>sudo apt update
+<span class="p">$ </span>sudo apt install purge</pre>
+          <p class="note">Then open Purge from the app grid. The menu bar companion needs the AppIndicator extension on GNOME.</p>
+        </div>
+        <div class="more-cards">
+          <div class="card">
+            <h3 style="margin-top:0">Download a package</h3>
+            <p>A <code>.deb</code>, or a <code>.tar.gz</code> for Fedora and other distributions (<code>sudo ./install.sh</code>). <code>amd64</code>/<code>x86_64</code> for Intel and AMD, <code>arm64</code>/<code>aarch64</code> for ARM. Check them with <code>SHA256SUMS</code>.</p>
+            <p class="note"><a href="https://github.com/oson-code/purge-linux/releases/latest">Latest release on GitHub →</a></p>
+          </div>
+          <div class="card">
+            <h3 style="margin-top:0">Build from source</h3>
+            <p>Rust, and the GTK 4, libadwaita and gettext development files.</p>
+            <p class="note"><a href="https://github.com/oson-code/purge-linux#build-from-source">Build instructions →</a></p>
+          </div>
+          <div class="card">
+            <h3 style="margin-top:0">Update or remove</h3>
+            <p>Signed updates install from Settings → Updates, or with <code>sudo apt upgrade</code>. Settings → Uninstall Purge removes it, or <code>sudo apt remove purge</code>.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>Purge for Linux · MIT license · <a href="https://github.com/oson-code/purge-linux">Source on GitHub</a> · Also from OSONCODE: <a href="https://oson-code.github.io/clipy/">Clipy for Linux</a></p>
+    <p>Port of <a href="https://github.com/jithin-sabu/purge-app">Purge for Mac</a> by Jithin Sabu. Onest font under the SIL Open Font License; brand icons from Simple Icons.</p>
+  </div>
+</footer>
+
+<script>
+document.querySelectorAll('.copy').forEach(function (button) {
+  button.addEventListener('click', function () {
+    var pre = button.parentElement.cloneNode(true);
+    pre.querySelectorAll('.copy, .p, .c').forEach(function (el) { el.remove(); });
+    var text = pre.textContent.replace(/[ \t]+$/gm, '').trim();
+    var done = function (label) {
+      button.textContent = label;
+      setTimeout(function () { button.textContent = 'Copy'; }, 1600);
+    };
+    try {
+      navigator.clipboard.writeText(text).then(function () { done('Copied'); }, function () { done('Select to copy'); });
+    } catch (e) {
+      done('Select to copy');
+    }
+  });
+});
+</script>
+</body>
+</html>
