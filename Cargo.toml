@@ -4,7 +4,7 @@ members = ["crates/purge-core", "crates/purge-gtk", "crates/purge-helper", "crat
 default-members = ["crates/purge-core", "crates/purge-helper", "crates/purge-watch", "crates/purge-cli"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 license = "MIT"
 authors = ["Purge for Linux contributors"]

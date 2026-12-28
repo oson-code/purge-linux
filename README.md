@@ -91,14 +91,14 @@ The repository has the `amd64` and `arm64` packages, and new versions then arriv
 
 ### Ubuntu and Debian, from a downloaded .deb
 ```sh
-sudo apt install ./purge_0.1.0_amd64.deb     # or purge_0.1.0_arm64.deb
+sudo apt install ./purge_0.1.1_amd64.deb     # or purge_0.1.1_arm64.deb
 ```
 apt pulls in what Purge needs. Updates install the same way, or from inside Purge (Settings → Updates) when the release is signed.
 
 ### Other distributions (.tar.gz)
 ```sh
-tar xzf purge-0.1.0-linux-x86_64.tar.gz      # or ...-linux-aarch64.tar.gz
-cd purge-0.1.0-linux-x86_64
+tar xzf purge-0.1.1-linux-x86_64.tar.gz      # or ...-linux-aarch64.tar.gz
+cd purge-0.1.1-linux-x86_64
 sudo ./install.sh
 ```
 Install GTK 4, libadwaita, polkit and curl from your distribution first; `install.sh` stops and lists any library that's missing. It puts the files in `/usr`, because pkexec only runs an admin helper from there. In-app updates install `.deb` packages, so on these systems update by installing the new archive the same way.
@@ -123,7 +123,7 @@ sudo dnf install gcc pkgconf-pkg-config gtk4-devel libadwaita-devel gettext     
 curl https://sh.rustup.rs -sSf | sh                                                  # Rust, if you don't have it
 
 ./scripts/build-release.sh     # dist/: the .deb, the .tar.gz and SHA256SUMS
-sudo apt install ./dist/purge_0.1.0_amd64.deb
+sudo apt install ./dist/purge_0.1.1_amd64.deb
 ```
 `./scripts/build-deb.sh` and `./scripts/build-tarball.sh` build one of them into `target/`. To try Purge without installing it, run `cargo run -p purge-gtk`; the admin helper and the search provider only work once it's installed.
 
@@ -153,8 +153,8 @@ PURGE_SIGNING_KEY=~/.config/purge-release/signing.key \
 PURGE_EXTRA_ARCHES=arm64 \
 ./scripts/build-release.sh
 
-git tag -a v0.1.0 -m "Purge for Linux 0.1.0" && git push origin v0.1.0
-gh release create v0.1.0 dist/* --verify-tag --title "Purge for Linux 0.1.0" --notes-file NOTES.md
+git tag -a v0.1.1 -m "Purge for Linux 0.1.1" && git push origin v0.1.1
+gh release create v0.1.1 dist/* --verify-tag --title "Purge for Linux 0.1.1" --notes-file NOTES.md
 gh api repos/oson-code/apt/dispatches -f event_type=release
 ```
 The last command puts the new `.deb` files in the [OSONCODE APT repository](https://github.com/oson-code/apt) at once; without it they appear there within the hour. The repository takes the `.deb` files that the release's `SHA256SUMS` lists, and keeps the last 3 releases.
