@@ -136,6 +136,7 @@ impl Window {
         let side_box = vbox(0);
         let sc = gtk::ScrolledWindow::new();
         sc.set_vexpand(true);
+        sc.set_hscrollbar_policy(gtk::PolicyType::Never);
         sc.set_child(Some(&sidebar));
         side_box.append(&sc);
         let trash = label("", &["sidebar-total"]);

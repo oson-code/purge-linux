@@ -509,14 +509,16 @@ pub fn review(
     let tv = adw::ToolbarView::new();
     tv.add_top_bar(&adw::HeaderBar::new());
     let body = vbox(12);
-    body.set_margin_start(20);
-    body.set_margin_end(20);
     body.set_margin_top(8);
     body.set_margin_bottom(8);
-    body.append(&wrap_label(&opts.intro, &["callout"]));
+    let head = vbox(12);
+    head.set_margin_start(20);
+    head.set_margin_end(20);
+    head.append(&wrap_label(&opts.intro, &["callout"]));
+    body.append(&head);
     let permanent = items.iter().any(|i| i.is_permanent());
     if permanent {
-        body.append(&wrap_label(&tr("Items marked \"Removed for good\" don't go to the Trash: their own tool removes them permanently."), &["callout", "tag", "tag-check"]));
+        head.append(&wrap_label(&tr("Items marked \"Removed for good\" don't go to the Trash: their own tool removes them permanently."), &["callout", "tag", "tag-check"]));
     }
     let selected: Rc<RefCell<HashSet<String>>> = Rc::new(RefCell::new(
         items
@@ -544,7 +546,11 @@ pub fn review(
             ));
         })
     };
+    // The side margins are inside the scroller, so its scrollbar runs beside
+    // the list and not on top of it.
     let list_box = vbox(12);
+    list_box.set_margin_start(20);
+    list_box.set_margin_end(20);
     let mut current_section = String::new();
     let mut group: Option<gtk::ListBox> = None;
     for it in items_rc.iter() {
@@ -580,6 +586,7 @@ pub fn review(
     }
     let scroll = gtk::ScrolledWindow::new();
     scroll.set_vexpand(true);
+    scroll.set_hscrollbar_policy(gtk::PolicyType::Never);
     scroll.set_child(Some(&list_box));
     body.append(&scroll);
     refresh_total();
@@ -739,6 +746,7 @@ pub fn show_result(report: &purge_core::delete::Report) {
             lb.append(&r);
         }
         let sc = gtk::ScrolledWindow::new();
+        sc.set_hscrollbar_policy(gtk::PolicyType::Never);
         sc.set_max_content_height(240);
         sc.set_propagate_natural_height(true);
         sc.set_child(Some(&lb));

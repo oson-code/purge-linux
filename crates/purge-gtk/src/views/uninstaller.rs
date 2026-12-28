@@ -104,6 +104,7 @@ impl Uninstaller {
         flow.set_margin_bottom(24);
         let sc = gtk::ScrolledWindow::new();
         sc.set_vexpand(true);
+        sc.set_hscrollbar_policy(gtk::PolicyType::Never);
         sc.set_child(Some(&flow));
         installed.append(&sc);
         let hint = ui::wrap_label(&tr("Apps in other folders? Add them under Settings → Where Purge looks for apps. You can also drop an app's .desktop file or AppImage on this window."), &["callout"]);

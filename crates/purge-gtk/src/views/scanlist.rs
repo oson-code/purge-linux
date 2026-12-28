@@ -200,23 +200,28 @@ impl ScanPage {
         controls.append(&sort_dd);
         inner.append(&controls);
 
-        let chips = hbox(6);
-        let extra_btn = button(&tr("Delete Extra Copies"), &[]);
-        extra_btn.set_visible(false);
+        // The chips wrap: in a scroller as low as they are, the overlay
+        // scrollbar would lie on top of them.
+        let chips = adw::WrapBox::builder()
+            .child_spacing(6)
+            .line_spacing(6)
+            .build();
         if kind == Kind::Large {
-            let sc = gtk::ScrolledWindow::new();
-            sc.set_vscrollbar_policy(gtk::PolicyType::Never);
-            sc.set_child(Some(&chips));
-            let row = hbox(8);
-            sc.set_hexpand(true);
-            row.append(&sc);
-            row.append(&extra_btn);
-            inner.append(&row);
+            inner.append(&chips);
         }
 
         let sel_row = hbox(8);
         let select_all = gtk::CheckButton::with_label(&tr("Select All"));
         sel_row.append(&select_all);
+        sel_row.append(&ui::spacer());
+        // Not next to the chips, which would wrap again whenever it shows.
+        let extra_btn = button(&tr("Delete Extra Copies"), &[]);
+        extra_btn.set_visible(false);
+        sel_row.append(&extra_btn);
+        if kind == Kind::Large {
+            // Room between that button and the list.
+            sel_row.set_margin_bottom(8);
+        }
         inner.append(&sel_row);
         widget.append(&inner);
 
